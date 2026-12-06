@@ -1,0 +1,34 @@
+name: devforge
+services:
+  python-dev:
+    image: devforge/python-dev:local
+    build:
+      context: .
+      dockerfile: images/python-dev.Dockerfile
+    restart: unless-stopped
+    environment:
+      PASSWORD: ${PYTHON_DEV_PASSWORD:?Run devforge.ps1 init}
+      UV_SYSTEM_CERTS: 'true'
+    command: ['--bind-addr', '0.0.0.0:8080', '--auth', 'password', '/workspace']
+    ports:
+      - '127.0.0.1:8090:8080'
+    volumes:
+      - ./workspaces:/workspace
+      - python-dev-config:/home/coder/.config
+      - python-dev-data:/home/coder/.local/share/code-server
+    networks: [edge]
+    healthcheck:
+      test: ['CMD', 'curl', '--fail', '--silent', 'http://127.0.0.1:8080/healthz']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: '3'}
+networks:
+  edge:
+    name: devforge-edge
+volumes:
+  python-dev-config: {}
+  python-dev-data: {}

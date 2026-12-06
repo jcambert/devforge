@@ -39,7 +39,7 @@ def plan(args):
     for key in json.loads((ROOT/'openbao/secrets.json').read_text()).values():
         if key in env: values[key]=env[key]
     selected=list(dict.fromkeys(args.modules.split(',')))
-    if any(m not in MODULES+['forgejo','all','docs'] for m in selected): raise ValueError('Module inconnu')
+    if any(m not in MODULES+['forgejo','python-dev','all','docs'] for m in selected): raise ValueError('Module inconnu')
     if 'docs' in selected and len(selected)!=1: raise ValueError('docs autonome doit être seul')
     if 'all' in selected: selected=MODULES.copy()
     if 'docs' not in selected and 'edge' not in selected: selected.insert(0,'edge')
@@ -81,7 +81,7 @@ def preflight(args, selected, values, env):
     info=run(['docker','info','--format','{{.OSType}}'],capture=True).stdout.strip()
     if info!='linux': raise ValueError('Docker doit utiliser des conteneurs Linux')
     run(['docker','compose','version'])
-    groups={'forgejo':['FORGEJO_DB_PASSWORD'],'arcane':['ARCANE_ENCRYPTION_KEY'],'core':['PULP_SECRET_KEY','BITBUCKET_DB_PASSWORD'],'quality':['SONAR_DB_PASSWORD'],'identity':['KEYCLOAK_ADMIN_PASSWORD','KEYCLOAK_DB_PASSWORD'],'monitoring':['GRAFANA_ADMIN_PASSWORD'],'elk':['ELASTIC_PASSWORD','KIBANA_SYSTEM_PASSWORD','LOGSTASH_PASSWORD','KIBANA_ENCRYPTION_KEY','KIBANA_SAVED_OBJECTS_KEY','KIBANA_REPORTING_KEY']}
+    groups={'python-dev':['PYTHON_DEV_PASSWORD'],'forgejo':['FORGEJO_DB_PASSWORD'],'arcane':['ARCANE_ENCRYPTION_KEY'],'core':['PULP_SECRET_KEY','BITBUCKET_DB_PASSWORD'],'quality':['SONAR_DB_PASSWORD'],'identity':['KEYCLOAK_ADMIN_PASSWORD','KEYCLOAK_DB_PASSWORD'],'monitoring':['GRAFANA_ADMIN_PASSWORD'],'elk':['ELASTIC_PASSWORD','KIBANA_SYSTEM_PASSWORD','LOGSTASH_PASSWORD','KIBANA_ENCRYPTION_KEY','KIBANA_SAVED_OBJECTS_KEY','KIBANA_REPORTING_KEY']}
     for module in selected:
         for k in groups.get(module,[]):
             if values.get(k,'') in ('','CHANGE_ME'):raise ValueError('Secret absent ou non initialisé : '+k)
@@ -109,6 +109,7 @@ def check_ports(base, env, selected, values):
         print('Contexte Docker distant ou inconnu : contrôle des ports hôte ignoré.');return
     targets=[('docs',3000)] if selected==['docs'] else [('traefik',int(values.get(k,d))) for k,d in [('HTTP_PORT','80'),('HTTPS_PORT','443'),('TRAEFIK_ADMIN_PORT','8080')]]
     if 'core' in selected:targets.append(('bitbucket',7999))
+    if 'python-dev' in selected:targets.append(('python-dev',8090))
     ports=[port for _,port in targets]
     if len(ports)!=len(set(ports)) or any(not 1<=p<=65535 for p in ports):raise ValueError('Ports locaux invalides ou dupliqués')
     for service,port in targets:

@@ -1,0 +1,2 @@
+# Les scripts exécutés dans les images Linux doivent conserver des fins de ligne Unix.
+*.sh text eol=lf

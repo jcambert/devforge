@@ -13,3 +13,6 @@ certs/monitoring.htpasswd
 .runtime-secrets
 openbao-init*.json
 **/*.snap
+
+# Ne jamais envoyer les projets personnels au contexte de construction
+workspaces/

@@ -1,0 +1,103 @@
+{
+  "name": "assistant-devforge",
+  "displayName": "DevForge : actions Python",
+  "description": "Actions guidées pour Python, uv, Git et Pulp.",
+  "version": "0.1.0",
+  "publisher": "devforge",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onView:devforge.actions"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "devforge",
+          "title": "DevForge",
+          "icon": "icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "devforge": [
+        {
+          "id": "devforge.actions",
+          "name": "Actions Python et Pulp"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "devforge.init",
+        "title": "DevForge : initialiser un projet Python"
+      },
+      {
+        "command": "devforge.sync",
+        "title": "DevForge : préparer les dépendances"
+      },
+      {
+        "command": "devforge.addDependency",
+        "title": "DevForge : ajouter une dépendance"
+      },
+      {
+        "command": "devforge.removeDependency",
+        "title": "DevForge : retirer une dépendance"
+      },
+      {
+        "command": "devforge.test",
+        "title": "DevForge : exécuter les tests"
+      },
+      {
+        "command": "devforge.lint",
+        "title": "DevForge : vérifier le code"
+      },
+      {
+        "command": "devforge.runFile",
+        "title": "DevForge : exécuter le fichier Python ouvert"
+      },
+      {
+        "command": "devforge.format",
+        "title": "DevForge : formater le code"
+      },
+      {
+        "command": "devforge.build",
+        "title": "DevForge : construire le paquet"
+      },
+      {
+        "command": "devforge.verify",
+        "title": "DevForge : vérifier le projet"
+      },
+      {
+        "command": "devforge.git",
+        "title": "DevForge : ouvrir Git"
+      },
+      {
+        "command": "devforge.clone",
+        "title": "DevForge : cloner un dépôt"
+      },
+      {
+        "command": "devforge.pulpStatus",
+        "title": "DevForge : vérifier Pulp"
+      },
+      {
+        "command": "devforge.pulpCreate",
+        "title": "DevForge : créer un dépôt Pulp"
+      },
+      {
+        "command": "devforge.pulpPublish",
+        "title": "DevForge : publier sur Pulp"
+      },
+      {
+        "command": "devforge.help",
+        "title": "DevForge : ouvrir le guide"
+      }
+    ]
+  }
+}

@@ -87,3 +87,16 @@ node --test portal/test.mjs
 - La branche demandée pour ajouter l'exemple au dépôt Forgejo `demo/projet-demo` n'avait pas été créée lors du dernier échange sur ce sujet. Avant de reprendre, vérifier l'état du dépôt et les instructions les plus récentes ; ne pas fusionner à la place de l'utilisateur.
 - Des difficultés locales de résolution des noms DevForge ont été observées ; ne pas supposer qu'elles persistent ou qu'elles sont résolues sans tester. La documentation peut être accessible via le service alors que le nom ne se résout pas depuis Windows.
 - Des écarts entre secrets configurés et bases PostgreSQL persistantes, ainsi qu'une migration SonarQube, ont déjà été rencontrés. Ces événements sont un contexte de diagnostic, pas une permission de répéter automatiquement les interventions.
+
+
+## Développement Python dans le navigateur
+
+- Le module optionnel `python-dev`, absent de `all`, propose code-server sur `http://localhost:8090`, avec Python, Git et uv. Ce n’est pas VS Code Desktop ni l’extension Dev Containers. L’accès est limité au serveur Docker et protégé par `PYTHON_DEV_PASSWORD` généré par `init`. Ne jamais afficher ce secret dans les rapports ou logs.
+- Les projets dans `workspaces/` sont des données de l’utilisateur, exclus de Git et du contexte Docker ; ne pas les supprimer ni les copier dans les rapports. La documentation est `documentation/docs/24-developpement-python-navigateur.md`. Le modèle facultatif VS Code Dev Containers est dans `examples/devcontainer-python/.devcontainer`.
+
+- Les extensions de base de `python-dev` sont fournies par l’image et initialisées dans le volume persistant au démarrage sans remplacer une extension déjà installée. Les versions et leur fonctionnement avec Open VSX sont à vérifier lors des mises à jour. `scripts/python-dev-seed-extensions.py` doit préserver les réglages, extensions et projets de l’utilisateur. SonarQube for IDE dispose de Java mais sa connexion au serveur et ses analyses ne sont pas automatiquement configurées.
+
+- Dans les guides de développement couvrant plusieurs environnements, utiliser les onglets Docusaurus synchronisés `groupId="devforge-environnement"`, avec les valeurs `conteneur`, `linux` et `windows`. Le terminal de l’éditeur navigateur est Linux même si l’hôte est Windows ; distinguer ce terminal, Linux natif et PowerShell Windows, leurs chemins et leurs prérequis. Ne pas annoncer qu’une section non adaptée change automatiquement avec le sélecteur.
+- Pour les commandes qui administrent le serveur Docker, utiliser le groupe distinct `devforge-serveur-os` (`windows`, `linux`) : le système du serveur et celui du terminal de développement peuvent différer.
+
+- L’éditeur Python comprend l’extension locale `devforge.assistant-devforge` dans `python-dev-extension/` : actions uv et Git, contrôle Pulp, création guidée et publication après confirmation. Préserver les projets et extensions existants ; les identifiants sont saisis à chaque action, non ajoutés aux arguments ou aux dépôts. Les outils Pulp de l’image sont distincts des environnements des projets et de Jenkins. Tester les annulations et indiquer les intégrations Pulp non qualifiées de bout en bout.

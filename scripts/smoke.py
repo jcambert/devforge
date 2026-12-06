@@ -12,6 +12,7 @@ def check(base,env,selected,values,tls):
     else:
         targets=[('traefik',f'http://127.0.0.1:{values.get("TRAEFIK_ADMIN_PORT","8080")}/ping')]
         targets.append(('portal',f'{scheme}://portal.{domain}/health'))
+        if 'python-dev' in selected:targets.append(('python-dev','http://127.0.0.1:8090/healthz'))
         routes={'forgejo':[('forgejo','/')],'core':[('bitbucket','/status'),('pulp','/pulp/api/v3/status/')],'ci':[('jenkins','/login')],'quality':[('sonarqube','/api/system/status')],'identity':[('keycloak','/realms/master/.well-known/openid-configuration')],'monitoring':[('grafana','/api/health')],'elk':[('kibana','/api/status')],'docs-integrated':[('docs','/')]}
         for module in selected:
             for name,path in routes.get(module,[]):targets.append((name,f'{scheme}://{name}.{domain}{path}'))

@@ -3,6 +3,9 @@ title: Flux Python avec uv — développement et production
 sidebar_position: 3
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 # Python avec uv : Forgejo en développement, Bitbucket en production
 
 ## Deux environnements, deux dépôts
@@ -44,16 +47,68 @@ docker exec devforge-jenkins-agent-python-1 uv --version
 
 Cette recréation interrompt tout build utilisant l'agent. Le secret doit déjà être correct dans `.env`. L'image inclut une version explicite de uv ; pour une production reproductible, verrouille aussi les digests des images et vérifie leur origine.
 
-Sur Windows, si `uv --version` indique que la commande est introuvable, installe uv depuis WinGet après validation de ta politique réseau, puis rouvre PowerShell :
+Choisis où tu développes pour vérifier `uv`. Ce choix est partagé avec la section Pulp dans ce navigateur. Un terminal dans l’éditeur DevForge est **Linux**, même si l’hôte Docker est Windows.
+
+<Tabs groupId="devforge-environnement" defaultValue="conteneur">
+
+<TabItem value="conteneur" label="Éditeur DevForge (Linux)">
+
+Dans [l’éditeur DevForge](http://localhost:8090), ouvre ton dépôt sous `/workspace`, puis clique sur l’icône **DevForge**. `uv` est inclus dans l’image : utilise les actions **Préparer les dépendances**, **Vérifier le code**, **Exécuter les tests** et **Construire le paquet**, sans saisir de commande. Pour un dossier neuf, choisis **Initialiser un projet** ; pour modifier ses dépendances, choisis **Ajouter une dépendance** ou **Retirer une dépendance**.
+</TabItem>
+
+<TabItem value="linux" label="Linux natif">
+
+Dans un terminal Linux, installe `uv` si nécessaire en suivant les [instructions officielles](https://docs.astral.sh/uv/getting-started/installation/), puis ouvre ton dépôt et vérifie :
+
+```bash
+uv --version
+```
+
+</TabItem>
+
+<TabItem value="windows" label="Windows (PowerShell)">
+
+Dans PowerShell sur Windows, installe `uv` s’il est absent, après validation de ta politique réseau, puis rouvre PowerShell :
 
 ```powershell
 winget install --id=astral-sh.uv -e
 uv --version
 ```
 
-Cette installation locale sert aux commandes sur ton poste ; l'agent Jenkins est un environnement distinct. Utilise une version uv compatible avec celle validée pour le projet, et configure les CA et index approuvés sans désactiver TLS.
+</TabItem>
 
-Dans le dépôt de ton application, conserve `pyproject.toml` et `uv.lock` dans Git. Avec `uv` disponible sur ton poste de développement :
+</Tabs>
+
+L’agent Jenkins est un environnement distinct du poste ou de l’éditeur. Utilise une version uv compatible avec celle validée pour le projet, et configure les CA et index approuvés sans désactiver TLS.
+
+Dans le dépôt de ton application, conserve `pyproject.toml` et `uv.lock` dans Git. Choisis l’environnement ci-dessus :
+
+<Tabs groupId="devforge-environnement" defaultValue="conteneur">
+
+<TabItem value="conteneur" label="Éditeur DevForge (Linux)">
+
+Dans le panneau **DevForge**, ouvre ton projet puis utilise **Ajouter une dépendance** en sélectionnant le groupe **Développement** pour les outils nécessaires. Ensuite, clique **Vérifier le projet** puis **Construire le paquet**. Pour un dossier vide, **Initialiser un projet** crée une base avec pytest, pytest-cov et Ruff après confirmation. Chaque action affiche son résultat ; ouvre **Voir les détails** en cas d’échec. Ces actions ne publient pas de paquet.
+
+</TabItem>
+
+<TabItem value="linux" label="Linux natif">
+
+Dans le terminal, à la racine du projet :
+
+```bash
+uv add --dev pytest pytest-cov ruff
+uv lock
+uv sync --locked --group dev
+uv run --locked ruff check .
+uv run --locked pytest --junitxml=pytest.xml --cov --cov-report=xml
+uv build
+```
+
+</TabItem>
+
+<TabItem value="windows" label="Windows (PowerShell)">
+
+Dans PowerShell, à la racine du projet :
 
 ```powershell
 uv add --dev pytest pytest-cov ruff
@@ -64,7 +119,11 @@ uv run --locked pytest --junitxml=pytest.xml --cov --cov-report=xml
 uv build
 ```
 
-Ces commandes modifient `pyproject.toml` et `uv.lock` : fais-le dans une branche, relis le diff et committe les deux fichiers. `uv sync --locked` échoue si le verrou est absent ou incohérent ; il ne le régénère pas en CI. `uv build` crée `dist/` et utilise le backend de construction déclaré dans `pyproject.toml` ; qualifier aussi ses dépendances et l'accès au registre, car le verrou de projet seul ne garantit pas la reproductibilité complète du build. Voir [synchronisation uv](https://docs.astral.sh/uv/concepts/projects/sync/) et [installation uv](https://docs.astral.sh/uv/getting-started/installation/).
+</TabItem>
+
+</Tabs>
+
+L’ajout ou le retrait de dépendances modifie `pyproject.toml` et `uv.lock` : fais-le dans une branche, relis le diff et committe les deux fichiers. `uv sync --locked` échoue si le verrou est absent ou incohérent ; il ne le régénère pas en CI. `uv build` crée `dist/` et utilise le backend de construction déclaré dans `pyproject.toml` ; qualifier aussi ses dépendances et l'accès au registre, car le verrou de projet seul ne garantit pas la reproductibilité complète du build. Voir [synchronisation uv](https://docs.astral.sh/uv/concepts/projects/sync/) et [installation uv](https://docs.astral.sh/uv/getting-started/installation/).
 
 L'exemple DevForge contient maintenant `examples/calculatrice.py`, `tests/test_calculatrice.py`, `pyproject.toml`, `uv.lock` et `Jenkinsfile`. Pour essayer ce pipeline, copie ces fichiers à la **racine d'un dépôt témoin**, puis committe-les dans une branche. `requirements-dev.txt` est conservé comme ancien exemple pip et n'est plus lu par le Jenkinsfile uv. L'exemple contient aussi un `.gitignore` : si ton dépôt en a déjà un, fusionne les règles nécessaires au lieu de l'écraser. N'écrase pas les fichiers d'un projet existant sans les adapter.
 

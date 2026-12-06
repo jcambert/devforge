@@ -21,3 +21,6 @@ certs/monitoring.htpasswd
 .runtime-secrets/
 openbao-init*.json
 *.snap
+
+# Projets et données personnelles de l’éditeur Python
+workspaces/

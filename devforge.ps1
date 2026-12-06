@@ -55,6 +55,7 @@ function Check-Ports {
   foreach($entry in @(@('HTTP_PORT','80'),@('HTTPS_PORT','443'),@('TRAEFIK_ADMIN_PORT','8080'))){$targets+=@{Service='traefik';Port=[int](Value $entry[0] $entry[1])}}
  }
  if('core' -in $selected){$targets+=@{Service='bitbucket';Port=7999}}
+ if('python-dev' -in $selected){$targets+=@{Service='python-dev';Port=8090}}
  $portList=@($targets|ForEach-Object{$_.Port});if(@($portList|Sort-Object -Unique).Count -ne $portList.Count -or @($portList|Where-Object{$_ -lt 1 -or $_ -gt 65535}).Count){throw 'Ports locaux invalides ou dupliqués'}
  foreach($target in $targets){
   $client=[Net.Sockets.TcpClient]::new();$listening=$false
@@ -76,7 +77,7 @@ function Preflight {
  foreach($ca in $cas){$pem=Get-Content -LiteralPath $ca.FullName -Raw; if(([regex]::Matches($pem,'-----BEGIN CERTIFICATE-----')).Count -ne 1 -or $pem -notmatch '-----END CERTIFICATE-----' -or $pem -match 'PRIVATE KEY'){throw "CA PEM invalide : $($ca.Name)"}; $cert=[Security.Cryptography.X509Certificates.X509Certificate2]::CreateFromPem($pem); $cert.Dispose()}
  if($MonitoringUI -and -not (Test-Path -LiteralPath 'certs/monitoring.htpasswd' -PathType Leaf)){throw 'Créer certs/monitoring.htpasswd (voir guide portail)'}
  if($Agent -and -not (Value 'JENKINS_AGENT_SECRET')){throw 'Renseigner JENKINS_AGENT_SECRET'}
- $groups=@{forgejo=@('FORGEJO_DB_PASSWORD');arcane=@('ARCANE_ENCRYPTION_KEY');core=@('PULP_SECRET_KEY','BITBUCKET_DB_PASSWORD');quality=@('SONAR_DB_PASSWORD');identity=@('KEYCLOAK_ADMIN_PASSWORD','KEYCLOAK_DB_PASSWORD');monitoring=@('GRAFANA_ADMIN_PASSWORD');elk=@('ELASTIC_PASSWORD','KIBANA_SYSTEM_PASSWORD','LOGSTASH_PASSWORD','KIBANA_ENCRYPTION_KEY','KIBANA_SAVED_OBJECTS_KEY','KIBANA_REPORTING_KEY')}
+ $groups=@{'python-dev'=@('PYTHON_DEV_PASSWORD');forgejo=@('FORGEJO_DB_PASSWORD');arcane=@('ARCANE_ENCRYPTION_KEY');core=@('PULP_SECRET_KEY','BITBUCKET_DB_PASSWORD');quality=@('SONAR_DB_PASSWORD');identity=@('KEYCLOAK_ADMIN_PASSWORD','KEYCLOAK_DB_PASSWORD');monitoring=@('GRAFANA_ADMIN_PASSWORD');elk=@('ELASTIC_PASSWORD','KIBANA_SYSTEM_PASSWORD','LOGSTASH_PASSWORD','KIBANA_ENCRYPTION_KEY','KIBANA_SAVED_OBJECTS_KEY','KIBANA_REPORTING_KEY')}
  foreach($m in $selected){foreach($k in $groups[$m]){if((Value $k) -in @('','CHANGE_ME')){throw "Secret absent : $k"}}}
  if((Invoke-Docker @('info','--format','{{.OSType}}') -Capture).Trim() -ne 'linux'){throw 'Docker doit utiliser des conteneurs Linux'}
  Invoke-Docker @('compose','version')
@@ -90,7 +91,7 @@ try {
  $values=Read-EnvFile '.env'; $domain=Value 'DOMAIN' 'devforge.test'
  $names=@('bitbucket','jenkins','pulp','sonarqube','keycloak','grafana','kibana','docs','portal','secrets','arcane');if($MonitoringUI){$names+=@('prometheus','alloy','cadvisor')}
  if($Action -eq 'hosts'){$names+=@('forgejo');Write-Output ('127.0.0.1 '+(($names|ForEach-Object{"$_.$domain"}) -join ' '));return}
- $valid=@('edge','core','ci','quality','security','identity','monitoring','elk','docs-integrated','arcane'); $optional=@('forgejo')
+ $valid=@('edge','core','ci','quality','security','identity','monitoring','elk','docs-integrated','arcane'); $optional=@('forgejo','python-dev')
  $selected=@($Modules.Split(',')|ForEach-Object{$_.Trim()}|Select-Object -Unique)
  foreach($m in $selected){if($m -notin ($valid+$optional+@('all','docs'))){throw "Module inconnu : $m"}}
  if('docs' -in $selected -and $selected.Count -ne 1){throw 'docs autonome doit être seul'}
@@ -138,8 +139,8 @@ try {
  'smoke' {
   $targets=[ordered]@{};if('docs' -in $selected){$targets.docs='http://localhost:3000/'}else{
    $targets.traefik="http://127.0.0.1:$(Value 'TRAEFIK_ADMIN_PORT' '8080')/ping"; $targets.portal="${scheme}://portal.${domain}/health"
-   $routes=@{arcane=@('arcane|/api/health');core=@('bitbucket|/status','pulp|/pulp/api/v3/status/');ci=@('jenkins|/login');quality=@('sonarqube|/api/system/status');identity=@('keycloak|/realms/master/.well-known/openid-configuration');monitoring=@('grafana|/api/health');elk=@('kibana|/api/status');'docs-integrated'=@('docs|/');forgejo=@('forgejo|/')}
-   foreach($m in $selected){foreach($r in $routes[$m]){$n,$p=$r.Split('|',2);$targets[$n]="${scheme}://${n}.${domain}${p}"}}
+   $routes=@{arcane=@('arcane|/api/health');core=@('bitbucket|/status','pulp|/pulp/api/v3/status/');ci=@('jenkins|/login');quality=@('sonarqube|/api/system/status');identity=@('keycloak|/realms/master/.well-known/openid-configuration');monitoring=@('grafana|/api/health');elk=@('kibana|/api/status');'docs-integrated'=@('docs|/');forgejo=@('forgejo|/');'python-dev'=@('python-dev|/healthz')}
+   foreach($m in $selected){foreach($r in $routes[$m]){$n,$p=$r.Split('|',2);if($n -eq 'python-dev'){$targets[$n]="http://127.0.0.1:8090$p"}else{$targets[$n]="${scheme}://${n}.${domain}${p}"}}}
   }
   $failed=@();foreach($n in $targets.Keys){$ok=$false;for($i=0;$i -lt $Attempts;$i++){try{$response=Invoke-WebRequest -Uri $targets[$n] -NoProxy -TimeoutSec 10;if($response.StatusCode -ne 200){throw 'HTTP inattendu'};if($n -eq 'sonarqube' -and ($response.Content|ConvertFrom-Json).status -ne 'UP'){throw 'SonarQube pas prêt'};if($n -eq 'bitbucket' -and ($response.Content|ConvertFrom-Json).state -notin @('RUNNING','FIRST_RUN')){throw 'Bitbucket pas prêt'};if($n -eq 'pulp' -and -not ($response.Content|ConvertFrom-Json).versions){throw 'Pulp pas prêt'};$ok=$true;break}catch{if($i -lt $Attempts-1){Start-Sleep -Seconds 5}else{Write-Warning "$n : $($_.Exception.Message)"}}};if($ok){Write-Host "PASS $n"}else{$failed+=$n;Write-Host "FAIL $n"}}
   Compose @('ps','-a');if($failed.Count){throw "Smoke checks failed: $($failed -join ', ')"}

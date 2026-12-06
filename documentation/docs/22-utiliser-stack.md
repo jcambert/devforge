@@ -3,27 +3,52 @@ title: Utiliser la stack en développement et en production
 sidebar_position: 2
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 # Utiliser DevForge : du code au service en production
 
 DevForge réunit plusieurs outils ; ils ne sont pas automatiquement reliés. **En développement**, Forgejo héberge le code ; **en production**, la forge prévue est Bitbucket Data Center, avec licence et infrastructure distinctes. Les deux dépôts et leurs identifiants ne sont pas synchronisés automatiquement. Voir [Flux dev/prod avec uv](./23-flux-dev-prod-uv.md). En développement, un parcours simple : **Forgejo** héberge le code → **Jenkins** exécute les tests → **SonarQube** analyse la qualité → **Pulp** conserve les paquets validés → **Grafana** et **Kibana** aident à observer le service déployé. **Traefik** dirige le navigateur ; **Keycloak** peut fournir l'identité après configuration ; **OpenBao** conserve les secrets après initialisation. La stack ne déploie pas automatiquement votre application.
 
 ## 1. Démarrer un environnement de développement
 
-Prérequis : Windows, PowerShell 7, Docker Desktop opérationnel avec conteneurs Linux, accès aux registres et mémoire disponible. Depuis le dossier contenant `devforge.ps1` :
+Choisis ici le système **du serveur Docker qui exécute DevForge**. C’est un choix distinct de l’environnement utilisé pour coder : l’éditeur navigateur reste un conteneur Linux, même sur un serveur Windows. Il faut PowerShell 7, Docker avec des conteneurs Linux, l’accès aux registres et suffisamment de mémoire.
+
+<Tabs groupId="devforge-serveur-os" defaultValue="windows">
+
+<TabItem value="windows" label="Serveur Windows">
+
+Dans PowerShell 7, depuis le dossier contenant `devforge.ps1` :
 
 ```powershell
 .\devforge.ps1 init
 .\devforge.ps1 hosts
-```
-
-La première commande ajoute les valeurs manquantes à `.env` sans écraser celles déjà présentes. Protéger ce fichier : il contient des secrets. La seconde affiche une ligne à ajouter au fichier Windows `C:\Windows\System32\drivers\etc\hosts` en tant qu'administrateur. Pour une installation locale par défaut, le domaine est `devforge.test`. Ne remplacer aucune entrée existante sans la vérifier.
-
-Pour démarrer la documentation, Forgejo et Jenkins, sans Bitbucket :
-
-```powershell
 .\devforge.ps1 up -Modules 'forgejo,ci,docs-integrated'
 .\devforge.ps1 ps -Modules 'forgejo,ci,docs-integrated'
 ```
+
+La commande `hosts` affiche une ligne à ajouter au fichier Windows `C:\Windows\System32\drivers\etc\hosts` avec les droits d’administrateur, après vérification des entrées existantes.
+
+</TabItem>
+
+<TabItem value="linux" label="Serveur Linux">
+
+Dans le terminal du serveur Linux, depuis le dossier contenant `devforge.ps1`, avec PowerShell 7 (`pwsh`) et Docker Engine opérationnels :
+
+```bash
+pwsh ./devforge.ps1 init
+pwsh ./devforge.ps1 hosts
+pwsh ./devforge.ps1 up -Modules 'forgejo,ci,docs-integrated'
+pwsh ./devforge.ps1 ps -Modules 'forgejo,ci,docs-integrated'
+```
+
+La commande `hosts` affiche une ligne à ajouter manuellement à `/etc/hosts` avec les droits nécessaires, après vérification des entrées existantes. Configure séparément la résolution sur un poste navigateur distant si nécessaire.
+
+</TabItem>
+
+</Tabs>
+
+`init` ajoute les valeurs manquantes à `.env` sans écraser celles déjà présentes. Protège ce fichier, qui contient des secrets. Le domaine local par défaut est `devforge.test`. Les commandes ci-dessus démarrent la documentation, Forgejo et Jenkins sans Bitbucket.
 
 Traefik et le portail sont ajoutés automatiquement. La première construction peut être longue. `all` conserve le comportement historique et comprend Bitbucket : ne pas l'utiliser si l'on souhaite éviter Bitbucket. Pour ajouter la qualité et l'observabilité, choisir par exemple `forgejo,ci,quality,monitoring,docs-integrated` en prévoyant les ressources nécessaires. Un module omis n'est pas forcément arrêté s'il tournait déjà ; utiliser la commande `stop` avec la sélection qui l'a démarré, sans supprimer les volumes.
 
@@ -186,112 +211,260 @@ L'analyse réussie ne signifie pas automatiquement que Jenkins bloque sur le Qua
 
 ### 2.8 Conserver un paquet avec Pulp, pas à pas
 
-#### Où travaille-t-on ?
+Choisis **l’environnement dans lequel tu travailles**, pas seulement le système de ton ordinateur. Dans l’éditeur DevForge, les actions se font par clic ; sur les postes natifs, les commandes restent disponibles. Les choix sont synchronisés dans cette page et mémorisés dans ce navigateur : changer un sélecteur modifie les autres. Le conteneur de l’éditeur DevForge utilise **Linux**, même si le serveur Docker est sous Windows. Si tu changes de navigateur ou effaces ses données, vérifie à nouveau la sélection.
 
-| Endroit | Rôle | Faut-il y créer `.venv-pulp` ? |
-| --- | --- | --- |
-| **Ton poste Windows**, dans PowerShell | Console d'administration pour envoyer des demandes à Pulp et faire un premier essai manuel. | **Oui, dans ce parcours manuel.** Il contient les outils clients, pas les données Pulp. |
-| **Le conteneur Pulp**, sur Docker | Serveur qui reçoit, stocke et distribue les paquets dans ses volumes. | Non. Rien à créer manuellement dedans pour cet exemple. |
-| **L'agent Jenkins**, sur Docker | Il pourra ensuite automatiser les tests et la publication. | Pas pour cet essai Windows : son environnement est distinct et sa publication reste à configurer. |
+<Tabs groupId="devforge-environnement" defaultValue="conteneur">
 
-Un environnement virtuel est un dossier contenant des outils Python isolés. Celui créé sur Windows est **facultatif pour Pulp lui-même** : il évite de mélanger la CLI d'administration avec les dépendances d'un projet. On peut aussi utiliser une machine ou un conteneur d'administration dédié ; ce parcours Windows est le plus simple pour commencer. Ne lance pas les commandes Windows ci-dessous dans le conteneur Pulp.
+<TabItem value="conteneur" label="Éditeur DevForge (Linux)">
 
-#### 1. Vérifier Pulp et préparer un dossier d'outils sur Windows
+Ouvre [l’éditeur DevForge](http://localhost:8090), puis clique sur l’icône **DevForge** dans la barre latérale. Ouvre le dossier de ton projet avec **File → Open Folder**. L’éditeur utilise Linux dans le conteneur même sur un serveur Windows ; aucune commande n’est à saisir pour les actions ci-dessous. Accepte la confiance du dossier seulement si tu connais son contenu.
 
-Pulp est inclus dans `core`. La commande DevForge `up -Modules core` démarre aussi Bitbucket et sa base, même si tu utilises Forgejo en développement. Bitbucket exige une licence pour être utilisé. Si les services tournent déjà, il n'y a pas besoin de les relancer. Ne supprime pas leurs volumes.
+</TabItem>
 
-Sur le **poste Windows**, ouvre [l'état de l'API Pulp](http://pulp.devforge.test/pulp/api/v3/status/) dans ton navigateur. Une réponse JSON contenant `versions`, dont le composant `python`, indique que l'API répond. Si le navigateur ne trouve pas le nom, corrige d'abord le fichier Windows `hosts` pour le domaine Pulp, comme au point 1. Si tu vois **502 Bad Gateway**, attends quelques minutes après le démarrage puis consulte `docker logs --tail 100 devforge-pulp-1` ; il ne sert à rien de configurer la CLI tant que l'API ne répond pas. Ne partage pas de secrets présents dans les journaux.
+<TabItem value="linux" label="Linux natif">
 
-Ouvre **PowerShell sur Windows**, sans entrer dans un conteneur. Vérifie que uv est disponible :
+**Linux natif** : ouvre un terminal sur le poste Linux qui possède l’accès au serveur Pulp. Les commandes ci-dessous supposent que `uv`, Git et un Python compatible sont disponibles sur ce poste ; voir [installer uv](https://docs.astral.sh/uv/getting-started/installation/). Le dossier utilisateur `$HOME` désigne celui du poste Linux, pas celui du conteneur DevForge.
 
-```powershell
+</TabItem>
+
+<TabItem value="windows" label="Windows (PowerShell)">
+
+**Windows (PowerShell)** : ouvre PowerShell sur le poste Windows qui accède au serveur Pulp. Les commandes ci-dessous supposent `uv` installé sur ce poste ; voir [installer uv](https://docs.astral.sh/uv/getting-started/installation/). Ce choix ne s’applique pas au terminal intégré de l’éditeur DevForge : celui-ci est Linux.
+
+</TabItem>
+
+</Tabs>
+Pulp est un service distinct de l’éditeur et de Jenkins. Le module `core` inclut Pulp **et Bitbucket**, dont l’utilisation requiert une licence. Si Pulp tourne déjà, ne redémarre pas les services et ne supprime pas de volumes. Dans l’éditeur, les outils clients sont déjà fournis ; sur Linux natif ou Windows, ils sont installés séparément du `.venv` du projet. Aucun de ces parcours ne modifie le conteneur Pulp. Jenkins utilise encore un autre environnement.
+
+#### 1. Vérifier Pulp et préparer un dossier d’outils
+
+L’adresse proposée utilise le domaine par défaut. Adapte-la si ton domaine diffère et vérifie que l’API répond avant de continuer.
+
+<Tabs groupId="devforge-environnement" defaultValue="conteneur">
+
+<TabItem value="conteneur" label="Éditeur DevForge (Linux)">
+
+Dans le panneau **DevForge → Pulp**, clique **Vérifier Pulp**. Confirme ou adapte l’adresse proposée, puis valide. Une notification indique le résultat ; **Voir les détails** ouvre le journal. Si l’API ne répond pas, vérifie le service et son adresse avant de continuer.
+
+</TabItem>
+
+<TabItem value="linux" label="Linux natif">
+
+```bash
+curl --fail --noproxy '*' http://pulp.devforge.test/pulp/api/v3/status/
+mkdir -p "$HOME/.local/share/devforge-outils/pulp"
+cd "$HOME/.local/share/devforge-outils/pulp"
+pwd
 uv --version
 ```
 
-Si la commande est introuvable, la section [Flux dev/prod avec uv](./23-flux-dev-prod-uv.md) explique son installation Windows. L'uv de l'agent Jenkins et celui de Windows sont deux installations distinctes.
+</TabItem>
 
-Dans cette même fenêtre PowerShell, crée un dossier d'outils **hors de ton dépôt Git** dans tes Documents, puis place-toi dedans :
+<TabItem value="windows" label="Windows (PowerShell)">
 
 ```powershell
-$PulpTools = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'DevForge-Outils\Pulp'
+Invoke-WebRequest -Uri 'http://pulp.devforge.test/pulp/api/v3/status/' -NoProxy
+$PulpTools = Join-Path $env:USERPROFILE 'DevForge-Outils\Pulp'
 New-Item -ItemType Directory -Force -Path $PulpTools | Out-Null
 Set-Location $PulpTools
 Get-Location
+uv --version
 ```
 
-`Get-Location` affiche le dossier courant : vérifie que tu es bien dans `DevForge-Outils\Pulp`. Si tu rouvres PowerShell plus tard, exécute à nouveau ces quatre lignes pour te replacer au même endroit.
+</TabItem>
 
-#### 2. Installer la CLI Pulp et Twine sur ce poste
+</Tabs>
+Sur les postes natifs, le répertoire d’outils est hors du dépôt Git de ton application ; il ne contient pas les données Pulp. Dans l’éditeur, les outils sont déjà inclus dans son image. Si le nom de domaine ne se résout pas, vérifie le DNS de **l’environnement sélectionné** : le fichier `hosts` de Windows ne configure pas automatiquement un conteneur Linux.
 
-Toujours dans ce dossier Windows :
+#### 2. Installer la CLI Pulp et Twine
+
+Dans l’éditeur DevForge, les outils sont déjà prêts. Sur un poste natif, crée l’environnement uniquement s’il n’existe pas. **Ne remplace pas un environnement existant** sans avoir vérifié son contenu.
+
+<Tabs groupId="devforge-environnement" defaultValue="conteneur">
+
+<TabItem value="conteneur" label="Éditeur DevForge (Linux)">
+
+La CLI Pulp et Twine sont déjà fournies dans l’image de l’éditeur : aucune installation ni création de `.venv-pulp` n’est nécessaire. Un environnement que tu aurais créé auparavant dans ton projet reste intact ; ne le recrée pas et ne le supprime pas automatiquement.
+
+</TabItem>
+
+<TabItem value="linux" label="Linux natif">
+
+```bash
+if [ -e .venv-pulp ]; then
+  echo "Environnement existant conservé."
+else
+  uv venv .venv-pulp
+fi
+if [ -x .venv-pulp/bin/python ]; then
+  uv pip install --python .venv-pulp/bin/python pulp-cli twine &&
+  .venv-pulp/bin/pulp --version &&
+  .venv-pulp/bin/twine --version
+else
+  echo "Interpréteur Linux absent : vérifie ce dossier avant de poursuivre."
+fi
+```
+
+</TabItem>
+
+<TabItem value="windows" label="Windows (PowerShell)">
 
 ```powershell
-uv venv .venv-pulp
+if (Test-Path '.venv-pulp') {
+    Write-Host 'Environnement existant conservé.'
+} else {
+    uv venv .venv-pulp
+    if ($LASTEXITCODE -ne 0) { throw 'Création de l’environnement échouée.' }
+}
+if (-not (Test-Path '.venv-pulp\Scripts\python.exe' -PathType Leaf)) {
+    throw 'Interpréteur Windows absent : vérifie ce dossier avant de poursuivre.'
+}
 uv pip install --python .venv-pulp\Scripts\python.exe pulp-cli twine
+if ($LASTEXITCODE -ne 0) { throw 'Installation des outils échouée.' }
 .\.venv-pulp\Scripts\pulp.exe --version
+.\.venv-pulp\Scripts\twine.exe --version
 ```
 
-La première commande crée `.venv-pulp` **dans `DevForge-Outils\Pulp` sur Windows**. La deuxième y installe la CLI Pulp et Twine ; la troisième vérifie la CLI. L'installation nécessite un accès aux paquets Python autorisé par ton réseau. uv peut utiliser un Python déjà présent ou en télécharger un si nécessaire. Ces commandes n'installent rien dans Jenkins ou dans le conteneur Pulp.
+</TabItem>
 
-Le chemin `.\.venv-pulp\Scripts\pulp.exe` est relatif au dossier courant. Si PowerShell ne trouve pas le fichier, reviens d'abord dans le dossier avec `Set-Location $PulpTools` dans la même session, ou refais les quatre lignes de préparation ci-dessus. Il n'est pas nécessaire d'activer l'environnement virtuel.
+</Tabs>
+Sur un poste natif, la première installation télécharge les paquets et leurs versions peuvent évoluer. Si l’interpréteur est absent, arrête-toi : un environnement d’un autre système ne fonctionne pas ici. En Linux, les exécutables sont dans `bin/` ; sous Windows, ils sont dans `Scripts\`. Il n’est pas nécessaire d’activer l’environnement lorsque son chemin est explicite.
 
 #### 3. Connecter la CLI au serveur Pulp
 
-Pulp et Forgejo sont distincts : les identifiants Forgejo ne sont pas automatiquement des identifiants Pulp. Il faut un compte Pulp autorisé ; pour un usage régulier, crée un compte dédié à la publication avec les droits nécessaires.
+Pulp et Forgejo ont des comptes distincts. Prépare un compte Pulp autorisé. L’interface de l’éditeur demande ces identifiants pour chaque action concernée ; sur un poste natif, configure la CLI ci-dessous. Ne place jamais un mot de passe dans une commande, une capture ou Git.
 
-Depuis `DevForge-Outils\Pulp` sur Windows :
+<Tabs groupId="devforge-environnement" defaultValue="conteneur">
 
-```powershell
-.\.venv-pulp\Scripts\pulp.exe config create -i
+<TabItem value="conteneur" label="Éditeur DevForge (Linux)">
+
+Aucune configuration permanente n’est nécessaire pour ces actions. Au moment de créer ou publier, l’assistant te demande l’adresse Pulp, le compte et son mot de passe ; ces identifiants sont utilisés pour l’action et ne sont pas enregistrés dans le dépôt. La création utilise un fichier temporaire privé supprimé à la fin normale de l’action ; après un arrêt brutal, il peut rester dans le conteneur. Le mot de passe n’apparaît pas dans les arguments affichés.
+
+</TabItem>
+
+<TabItem value="linux" label="Linux natif">
+
+```bash
+"$HOME/.local/share/devforge-outils/pulp/.venv-pulp/bin/pulp" config create -i
+"$HOME/.local/share/devforge-outils/pulp/.venv-pulp/bin/pulp" status
 ```
 
-Réponds aux questions interactives : indique `http://pulp.devforge.test` comme adresse de base pour le laboratoire local, puis le nom et le mot de passe du compte Pulp lorsqu'ils sont demandés. Ne mets pas le mot de passe dans une commande, une capture ou Git. La CLI enregistre son profil dans la configuration de ton utilisateur Windows, pas dans le conteneur ; ce profil peut contenir des identifiants, protège-le et ne le partage pas.
+</TabItem>
 
-Vérifie la connexion :
-
-```powershell
-.\.venv-pulp\Scripts\pulp.exe status
-```
-
-Si la CLI ne trouve pas le serveur, vérifie d'abord le nom local et l'API dans le navigateur. En cas de 401 ou 403, vérifie le compte Pulp et ses droits. Si le mot de passe administrateur est inconnu, une réinitialisation existe, mais elle **change le mot de passe du compte existant** : ne la lance qu'après avoir identifié les autres usages de ce compte.
-
-#### 4. Créer un dépôt et une distribution dans Pulp
-
-Toujours depuis `DevForge-Outils\Pulp` sur Windows, avec un compte Pulp autorisé :
+<TabItem value="windows" label="Windows (PowerShell)">
 
 ```powershell
-.\.venv-pulp\Scripts\pulp.exe python repository create --name projet-demo
-.\.venv-pulp\Scripts\pulp.exe python distribution create --name projet-demo --base-path projet-demo --repository projet-demo
-.\.venv-pulp\Scripts\pulp.exe python distribution show --name projet-demo
+& "$env:USERPROFILE\DevForge-Outils\Pulp\.venv-pulp\Scripts\pulp.exe" config create -i
+& "$env:USERPROFILE\DevForge-Outils\Pulp\.venv-pulp\Scripts\pulp.exe" status
 ```
 
-Ces commandes créent des objets **sur le serveur Pulp**, même si la CLI tourne sur Windows. Le repository conserve les versions des paquets ; la distribution fournit leur adresse d'accès. Dans le résultat de la dernière commande, repère `base_url` et vérifie que les téléversements sont autorisés (`allow_uploads`). Ne relance pas aveuglément `create` si l'objet existe déjà : utilise `show` pour le vérifier. Ce dépôt Pulp est distinct du dépôt Git Forgejo, même si tous deux s'appellent ici `projet-demo`.
+</TabItem>
+
+</Tabs>
+Sur un poste natif, la configuration de la CLI peut contenir des identifiants : protège-la et ne l’écrase pas si elle existe déjà. Par défaut, elle est dans `~/.config/pulp/cli.toml` sous Linux ; sur Windows, elle dépend du dossier de configuration utilisateur utilisé par la CLI. Une erreur 401 ou 403 demande de vérifier le compte et ses droits. Pour HTTPS, utilise une CA approuvée et garde la vérification TLS activée.
+
+#### 4. Créer un dépôt et une distribution de test
+
+Ces actions **créent des objets sur le serveur Pulp**. Lance-les uniquement avec un compte autorisé et pour les objets de laboratoire que tu souhaites créer. Si `projet-demo` existe déjà, vérifie-le avec `show` au lieu de relancer les créations.
+
+<Tabs groupId="devforge-environnement" defaultValue="conteneur">
+
+<TabItem value="conteneur" label="Éditeur DevForge (Linux)">
+
+Dans **DevForge → Pulp**, clique **Créer un dépôt et une distribution**. Choisis la création des deux objets ou seulement d’une distribution pour un dépôt existant. Saisis les noms, l’adresse et les identifiants Pulp, puis lis le récapitulatif et clique **Créer** pour confirmer. Une distribution autorisant les dépôts de paquets est créée. Si la seconde étape échoue après création du dépôt, l’assistant le signale : vérifie les objets existants avant de recommencer.
+
+</TabItem>
+
+<TabItem value="linux" label="Linux natif">
+
+```bash
+"$HOME/.local/share/devforge-outils/pulp/.venv-pulp/bin/pulp" python repository create --name projet-demo
+"$HOME/.local/share/devforge-outils/pulp/.venv-pulp/bin/pulp" python distribution create --name projet-demo --base-path projet-demo --repository projet-demo --allow-uploads
+"$HOME/.local/share/devforge-outils/pulp/.venv-pulp/bin/pulp" python distribution show --name projet-demo
+```
+
+</TabItem>
+
+<TabItem value="windows" label="Windows (PowerShell)">
+
+```powershell
+& "$env:USERPROFILE\DevForge-Outils\Pulp\.venv-pulp\Scripts\pulp.exe" python repository create --name projet-demo
+& "$env:USERPROFILE\DevForge-Outils\Pulp\.venv-pulp\Scripts\pulp.exe" python distribution create --name projet-demo --base-path projet-demo --repository projet-demo --allow-uploads
+& "$env:USERPROFILE\DevForge-Outils\Pulp\.venv-pulp\Scripts\pulp.exe" python distribution show --name projet-demo
+```
+
+</TabItem>
+
+</Tabs>
+Le dépôt Pulp conserve les paquets ; la distribution fournit leur adresse d’accès. L’assistant de l’éditeur active les téléversements. Avec la CLI native, vérifie que `allow_uploads` est vrai et repère `base_url`. Ces objets sont distincts du dépôt Git Forgejo de même nom.
 
 #### 5. Construire et envoyer un paquet de test
 
-Cette étape est facultative pour comprendre le rôle de Pulp. Il faut un projet Python réel avec un `pyproject.toml`. Par exemple, avec les fichiers d'exemple livrés dans ton installation DevForge, place-toi **dans leur dossier sur Windows** :
+Ouvre ton projet Python réel, contenant `pyproject.toml` et `uv.lock`. La construction crée `dist/` sans publier. Sur les postes natifs, les chemins suivants sont des **exemples** à adapter ; ils ne désignent pas tous le même dossier.
+
+<Tabs groupId="devforge-environnement" defaultValue="conteneur">
+
+<TabItem value="conteneur" label="Éditeur DevForge (Linux)">
+
+Ouvre le dossier de ton projet Python, puis clique **DevForge → Construire le paquet**. Si `dist` existe déjà, confirme après avoir vérifié son contenu : une reconstruction peut remplacer des fichiers. Le résultat apparaît dans `dist` et dans le journal DevForge ; cela ne publie rien.
+
+</TabItem>
+
+<TabItem value="linux" label="Linux natif">
+
+```bash
+cd "$HOME/projets/projet-demo"
+uv build
+ls -l dist/
+```
+
+</TabItem>
+
+<TabItem value="windows" label="Windows (PowerShell)">
 
 ```powershell
-Set-Location 'E:\projets\Informatique\Personnel\DevForge\DevForge\examples'
+Set-Location (Join-Path $env:USERPROFILE 'projets\projet-demo')
 uv build
 Get-ChildItem .\dist
 ```
 
-`uv build` crée les fichiers du paquet dans `examples\dist` sur le poste Windows. Il ne les envoie pas encore à Pulp. Pour ton propre projet, remplace ce chemin par son dossier local contenant `pyproject.toml`.
+</TabItem>
 
-Copie la `base_url` retournée par Pulp à l'étape 4 et ajoute `simple/` si elle n'y figure pas. **L'adresse ci-dessous est un exemple : utilise celle retournée par ton serveur si elle diffère.** Depuis le dossier du projet Python qui contient `dist`, tout en gardant la variable `$PulpTools` définie précédemment :
+</Tabs>
+Vérifie les fichiers. L’étape suivante **publie réellement** les fichiers sélectionnés sur Pulp ; les commandes natives envoient tous les fichiers de `dist/`. Utilise-la uniquement pour une distribution et un paquet de test que tu souhaites publier. Sur un poste natif, adapte l’URL d’exemple à la `base_url` de l’étape 4 et ajoute `simple/` si nécessaire ; dans l’éditeur, l’assistant construit l’URL à partir du nom de distribution indiqué.
 
-```powershell
-& (Join-Path $PulpTools '.venv-pulp\Scripts\python.exe') -m twine upload --repository-url http://pulp.devforge.test/pypi/projet-demo/simple/ --username mon-compte-pulp dist/*
+<Tabs groupId="devforge-environnement" defaultValue="conteneur">
+
+<TabItem value="conteneur" label="Éditeur DevForge (Linux)">
+
+Clique **DevForge → Publier un paquet**. Sélectionne les fichiers proposés, renseigne l’adresse Pulp, le chemin simple de distribution et les identifiants demandés. Vérifie la destination et les noms affichés, puis clique **Publier** pour confirmer. **Annuler n’envoie rien.** L’assistant accepte un nom de distribution simple : lettres, chiffres, point, tiret ou souligné.
+
+</TabItem>
+
+<TabItem value="linux" label="Linux natif">
+
+```bash
+"$HOME/.local/share/devforge-outils/pulp/.venv-pulp/bin/twine" upload --repository-url http://pulp.devforge.test/pypi/projet-demo/simple/ --username mon-compte-pulp dist/*
 ```
 
-Remplace `mon-compte-pulp` par le nom du compte Pulp autorisé. Twine demande son mot de passe. Cette commande **publie** les fichiers de `dist` sur Pulp : vérifie leur contenu avant de l'exécuter. Ne l'utilise que pour un paquet de test dans le homelab. Si tu as ouvert une nouvelle fenêtre, redéfinis `$PulpTools` avec les lignes de l'étape 1 avant d'utiliser la commande.
+</TabItem>
+
+<TabItem value="windows" label="Windows (PowerShell)">
+
+```powershell
+& "$env:USERPROFILE\DevForge-Outils\Pulp\.venv-pulp\Scripts\twine.exe" upload --repository-url http://pulp.devforge.test/pypi/projet-demo/simple/ --username mon-compte-pulp dist/*
+```
+
+</TabItem>
+
+</Tabs>
+Sur un poste natif, remplace `mon-compte-pulp` par ton compte Pulp ; dans l’éditeur, renseigne-le dans l’assistant. Saisis le mot de passe uniquement lorsqu’il est demandé. Si `base_url` contient un nom interne non résolu depuis cet environnement, vérifie le nom public et le routage.
 
 #### 6. Et pour Jenkins et la production ?
 
-Ce qui a été créé sur Windows **n'est pas visible automatiquement dans le conteneur Jenkins**. Pour automatiser plus tard, il faudra fournir `uv`, les outils de publication, l'accès réseau à Pulp et un credential Jenkins dédié à un agent autorisé, puis ajouter une étape de publication après les tests. Cette intégration n'est pas encore préconfigurée ni qualifiée de bout en bout.
+Les outils installés ici ne sont pas automatiquement disponibles dans l’agent Jenkins. Une publication automatisée demande un agent équipé, l’accès réseau, un credential Jenkins distinct et une étape à configurer après les tests ; ce parcours n’est pas encore qualifié de bout en bout. En production, utilise une instance Pulp, un compte et des secrets distincts et une connexion HTTPS avec CA approuvée. Forgejo en développement et Bitbucket en production ne se synchronisent pas automatiquement.
 
-En production, utilise le Pulp et les identifiants de production, pas ceux du homelab ; protège l'accès par HTTPS avec une CA approuvée. Le choix Forgejo en développement / Bitbucket en production ne change pas le rôle de Pulp, et ne crée aucune synchronisation automatique entre dépôts.
+Références : [configuration Pulp CLI](https://pulpproject.org/pulp-cli/docs/user/guides/configuration/), [dépôt Python Pulp](https://pulpproject.org/pulp_python/docs/user/guides/pypi/) et [environnements uv](https://docs.astral.sh/uv/pip/environments/).
 
 ### 2.9 Observer les services et l'application
 
@@ -373,3 +546,8 @@ Ces liens complètent les étapes ci-dessus ; les menus et capacités peuvent va
 | Bitbucket Data Center — alternative sous licence | [Documentation Bitbucket Data Center](https://confluence.atlassian.com/bitbucketserver/) |
 
 Le portail DevForge, les fichiers de configuration et les scripts propres au projet sont décrits dans les autres pages de cette documentation ; ils ne sont pas des services externes distincts.
+
+
+## Développer en Python dans le navigateur
+
+Pour utiliser un éditeur et Python sans installer Python sur Windows, suis le [guide du module de développement Python](./24-developpement-python-navigateur.md). Il explique le démarrage, Forgejo, `uv` et la variante facultative VS Code Dev Containers.
