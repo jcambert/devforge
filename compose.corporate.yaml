@@ -1,0 +1,4 @@
+services:
+  traefik:
+    environment:
+      DEVFORGE_CORPORATE_MODE: 'true'

@@ -1,0 +1,159 @@
+name: devforge
+services:
+  loki:
+    restart: unless-stopped
+    networks:
+    - observe
+    image: grafana/loki:${LOKI_VERSION:-3.5.0}
+    command:
+    - -config.file=/etc/loki/local-config.yaml
+    volumes:
+    - loki:/loki
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+  alloy:
+    restart: unless-stopped
+    networks:
+    - observe
+    image: grafana/alloy:${ALLOY_VERSION:-v1.9.2}
+    command:
+    - run
+    - --storage.path=/var/lib/alloy/data
+    - --server.http.listen-addr=0.0.0.0:12345
+    - /etc/alloy/config.alloy
+    volumes:
+    - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+    - /var/run/docker.sock:/var/run/docker.sock:ro
+    - alloy:/var/lib/alloy/data
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    depends_on:
+    - loki
+  cadvisor:
+    restart: unless-stopped
+    networks:
+    - observe
+    image: ghcr.io/google/cadvisor:${CADVISOR_VERSION:-0.55.0}
+    privileged: true
+    volumes:
+    - /:/rootfs:ro
+    - /var/run:/var/run:ro
+    - /sys:/sys:ro
+    - /var/lib/docker:/var/lib/docker:ro
+    - /dev/disk:/dev/disk:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    profiles:
+    - host-metrics
+  prometheus:
+    restart: unless-stopped
+    networks:
+    - observe
+    image: prom/prometheus:${PROMETHEUS_VERSION:-v3.5.0}
+    volumes:
+    - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    - prometheus:/prometheus
+    - ./monitoring/rules:/etc/prometheus/rules:ro
+    - ./monitoring/targets:/etc/prometheus/targets:ro
+    command:
+    - --config.file=/etc/prometheus/prometheus.yml
+    - --storage.tsdb.retention.time=15d
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+  grafana:
+    restart: unless-stopped
+    networks:
+    - observe
+    - edge
+    image: grafana/grafana:${GRAFANA_VERSION:-12.1.0}
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Run initialization}
+      GF_SERVER_ROOT_URL: ${PUBLIC_SCHEME:-http}://grafana.${DOMAIN:-devforge.test}:${PUBLIC_PORT:-80}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      GF_SECURITY_COOKIE_SECURE: ${PUBLIC_SECURE:-false}
+    volumes:
+    - grafana:/var/lib/grafana
+    - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    labels:
+      traefik.enable: 'true'
+      traefik.docker.network: devforge-edge
+      traefik.http.routers.grafana.rule: Host(`grafana.${DOMAIN:-devforge.test}`)
+      traefik.http.routers.grafana.entrypoints: ${PUBLIC_ENTRYPOINT:-web}
+      traefik.http.services.grafana.loadbalancer.server.port: '3000'
+      traefik.http.routers.grafana.tls: ${PUBLIC_SECURE:-false}
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+  blackbox:
+    image: devforge/blackbox:0.4.0
+    build:
+      context: .
+      dockerfile: images/blackbox.Dockerfile
+      args:
+        BLACKBOX_IMAGE: ${BLACKBOX_IMAGE:-prom/blackbox-exporter:v0.27.0}
+    networks:
+    - observe
+    - edge
+    - core
+    restart: unless-stopped
+    volumes:
+    - ./monitoring/blackbox.yml:/etc/blackbox_exporter/config.yml:ro
+    command:
+    - --config.file=/etc/blackbox_exporter/config.yml
+    logging: &id001
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+  alertmanager:
+    image: prom/alertmanager:${ALERTMANAGER_VERSION:-v0.28.1}
+    networks:
+    - observe
+    restart: unless-stopped
+    volumes:
+    - ./monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    - alertmanager:/alertmanager
+    command:
+    - --config.file=/etc/alertmanager/alertmanager.yml
+    - --storage.path=/alertmanager
+    logging: *id001
+  node-exporter:
+    image: prom/node-exporter:${NODE_EXPORTER_VERSION:-v1.9.1}
+    networks:
+    - observe
+    restart: unless-stopped
+    profiles:
+    - host-metrics
+    pid: host
+    volumes:
+    - /:/host:ro,rslave
+    command:
+    - --path.rootfs=/host
+    logging: *id001
+networks:
+  edge:
+    name: devforge-edge
+  observe: {}
+  core: {}
+volumes:
+  loki: {}
+  alloy: {}
+  prometheus: {}
+  grafana: {}
+  alertmanager: {}

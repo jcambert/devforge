@@ -1,0 +1,90 @@
+[
+  {
+    "targets": [
+      "https://arcane.devforge.test/"
+    ],
+    "labels": {
+      "service": "arcane"
+    }
+  },
+  {
+    "targets": [
+      "https://bitbucket.devforge.test/"
+    ],
+    "labels": {
+      "service": "bitbucket"
+    }
+  },
+  {
+    "targets": [
+      "https://jenkins.devforge.test/"
+    ],
+    "labels": {
+      "service": "jenkins"
+    }
+  },
+  {
+    "targets": [
+      "https://pulp.devforge.test/"
+    ],
+    "labels": {
+      "service": "pulp"
+    }
+  },
+  {
+    "targets": [
+      "https://sonarqube.devforge.test/"
+    ],
+    "labels": {
+      "service": "sonarqube"
+    }
+  },
+  {
+    "targets": [
+      "https://keycloak.devforge.test/"
+    ],
+    "labels": {
+      "service": "keycloak"
+    }
+  },
+  {
+    "targets": [
+      "https://grafana.devforge.test/"
+    ],
+    "labels": {
+      "service": "grafana"
+    }
+  },
+  {
+    "targets": [
+      "https://kibana.devforge.test/"
+    ],
+    "labels": {
+      "service": "kibana"
+    }
+  },
+  {
+    "targets": [
+      "https://docs.devforge.test/"
+    ],
+    "labels": {
+      "service": "docs"
+    }
+  },
+  {
+    "targets": [
+      "https://portal.devforge.test/"
+    ],
+    "labels": {
+      "service": "portal"
+    }
+  },
+  {
+    "targets": [
+      "https://secrets.devforge.test/"
+    ],
+    "labels": {
+      "service": "secrets"
+    }
+  }
+]

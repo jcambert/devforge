@@ -1,0 +1,41 @@
+name: devforge
+services:
+  docs:
+    profiles:
+    - docs
+    build:
+      context: .
+      dockerfile: documentation/Dockerfile
+      args:
+        NODE_VERSION: ${NODE_VERSION:-22-bookworm}
+        NGINX_VERSION: ${NGINX_VERSION:-1.28-alpine}
+    networks:
+    - edge
+    restart: unless-stopped
+    labels:
+      traefik.enable: 'true'
+      traefik.docker.network: devforge-edge
+      traefik.http.routers.docs.rule: Host(`docs.${DOMAIN:-devforge.test}`)
+      traefik.http.routers.docs.entrypoints: ${PUBLIC_ENTRYPOINT:-web}
+      traefik.http.services.docs.loadbalancer.server.port: '80'
+      traefik.http.routers.docs.tls: ${PUBLIC_SECURE:-false}
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    healthcheck:
+      test:
+      - CMD
+      - wget
+      - -q
+      - -O
+      - /dev/null
+      - http://127.0.0.1/
+      interval: 15s
+      timeout: 5s
+      retries: 5
+networks:
+  edge:
+    name: devforge-edge
+volumes: {}

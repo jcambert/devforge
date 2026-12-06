@@ -1,0 +1,23 @@
+name: devforge-documentation
+services:
+  docs:
+    build:
+      context: .
+      dockerfile: documentation/Dockerfile
+      args:
+        NODE_VERSION: ${NODE_VERSION:-22-bookworm}
+        NGINX_VERSION: ${NGINX_VERSION:-1.28-alpine}
+    restart: unless-stopped
+    ports:
+    - 127.0.0.1:3000:80
+    healthcheck:
+      test:
+      - CMD
+      - wget
+      - -q
+      - -O
+      - /dev/null
+      - http://127.0.0.1/
+      interval: 15s
+      timeout: 5s
+      retries: 5

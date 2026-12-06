@@ -1,0 +1,60 @@
+name: devforge
+services:
+  arcane:
+    image: devforge/arcane:0.4.0
+    build:
+      context: .
+      dockerfile: images/arcane.Dockerfile
+      args:
+        ARCANE_IMAGE: ${ARCANE_IMAGE:-ghcr.io/getarcaneapp/manager:v3.2.1}
+    restart: unless-stopped
+    networks:
+    - edge
+    cgroup: host
+    environment:
+      ARCANE_APP_URL: ${PUBLIC_SCHEME:-http}://arcane.${DOMAIN:-devforge.test}:${PUBLIC_PORT:-80}
+      ARCANE_ENCRYPTION_KEY: ${ARCANE_ENCRYPTION_KEY:?Run initialization}
+      ARCANE_PROJECTS_DIRECTORY: /opt/docker
+      PUID: '1000'
+      PGID: '1000'
+      HTTP_PROXY: ${DEVFORGE_HTTP_PROXY:-}
+      HTTPS_PROXY: ${DEVFORGE_HTTPS_PROXY:-}
+      NO_PROXY: ${DEVFORGE_NO_PROXY:-localhost,127.0.0.1,.devforge.test}
+      ARCANE_AUTO_HEAL_ENABLED: 'false'
+      ARCANE_AUTO_UPDATE: 'false'
+      ARCANE_AUTO_HEAL_MODE: include
+      ARCANE_AUTO_UPDATE_MODE: include
+      ARCANE_ANALYTICS_ENABLED: 'false'
+    volumes:
+    - /var/run/docker.sock:/var/run/docker.sock
+    - arcane-data:/app/data
+    - arcane-projects:/opt/docker
+    labels:
+      traefik.enable: 'true'
+      traefik.docker.network: devforge-edge
+      traefik.http.routers.arcane.rule: Host(`arcane.${DOMAIN:-devforge.test}`)
+      traefik.http.routers.arcane.entrypoints: ${PUBLIC_ENTRYPOINT:-web}
+      traefik.http.routers.arcane.tls: ${PUBLIC_SECURE:-false}
+      traefik.http.services.arcane.loadbalancer.server.port: '3552'
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    healthcheck:
+      test:
+      - CMD
+      - ./arcane
+      - health
+      - --timeout
+      - 2s
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+networks:
+  edge:
+    name: devforge-edge
+volumes:
+  arcane-data: {}
+  arcane-projects: {}

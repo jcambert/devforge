@@ -1,0 +1,74 @@
+# Optional explicit proxy override for complete Compose; omit with Docker-managed proxy.
+services:
+  pulp:
+    build:
+      args:
+        HTTP_PROXY: ${DEVFORGE_HTTP_PROXY:-}
+        HTTPS_PROXY: ${DEVFORGE_HTTPS_PROXY:-}
+        NO_PROXY: ${DEVFORGE_NO_PROXY:-}
+        http_proxy: ${DEVFORGE_HTTP_PROXY:-}
+        https_proxy: ${DEVFORGE_HTTPS_PROXY:-}
+        no_proxy: ${DEVFORGE_NO_PROXY:-}
+  jenkins:
+    build:
+      args:
+        HTTP_PROXY: ${DEVFORGE_HTTP_PROXY:-}
+        HTTPS_PROXY: ${DEVFORGE_HTTPS_PROXY:-}
+        NO_PROXY: ${DEVFORGE_NO_PROXY:-}
+        http_proxy: ${DEVFORGE_HTTP_PROXY:-}
+        https_proxy: ${DEVFORGE_HTTPS_PROXY:-}
+        no_proxy: ${DEVFORGE_NO_PROXY:-}
+  jenkins-agent-python:
+    build:
+      args:
+        HTTP_PROXY: ${DEVFORGE_HTTP_PROXY:-}
+        HTTPS_PROXY: ${DEVFORGE_HTTPS_PROXY:-}
+        NO_PROXY: ${DEVFORGE_NO_PROXY:-}
+        http_proxy: ${DEVFORGE_HTTP_PROXY:-}
+        https_proxy: ${DEVFORGE_HTTPS_PROXY:-}
+        no_proxy: ${DEVFORGE_NO_PROXY:-}
+  bitbucket:
+    build:
+      args:
+        HTTP_PROXY: ${DEVFORGE_HTTP_PROXY:-}
+        HTTPS_PROXY: ${DEVFORGE_HTTPS_PROXY:-}
+        NO_PROXY: ${DEVFORGE_NO_PROXY:-}
+        http_proxy: ${DEVFORGE_HTTP_PROXY:-}
+        https_proxy: ${DEVFORGE_HTTPS_PROXY:-}
+        no_proxy: ${DEVFORGE_NO_PROXY:-}
+  sonarqube:
+    build:
+      args:
+        HTTP_PROXY: ${DEVFORGE_HTTP_PROXY:-}
+        HTTPS_PROXY: ${DEVFORGE_HTTPS_PROXY:-}
+        NO_PROXY: ${DEVFORGE_NO_PROXY:-}
+        http_proxy: ${DEVFORGE_HTTP_PROXY:-}
+        https_proxy: ${DEVFORGE_HTTPS_PROXY:-}
+        no_proxy: ${DEVFORGE_NO_PROXY:-}
+  trivy:
+    build:
+      args:
+        HTTP_PROXY: ${DEVFORGE_HTTP_PROXY:-}
+        HTTPS_PROXY: ${DEVFORGE_HTTPS_PROXY:-}
+        NO_PROXY: ${DEVFORGE_NO_PROXY:-}
+        http_proxy: ${DEVFORGE_HTTP_PROXY:-}
+        https_proxy: ${DEVFORGE_HTTPS_PROXY:-}
+        no_proxy: ${DEVFORGE_NO_PROXY:-}
+  docs:
+    build:
+      args:
+        HTTP_PROXY: ${DEVFORGE_HTTP_PROXY:-}
+        HTTPS_PROXY: ${DEVFORGE_HTTPS_PROXY:-}
+        NO_PROXY: ${DEVFORGE_NO_PROXY:-}
+        http_proxy: ${DEVFORGE_HTTP_PROXY:-}
+        https_proxy: ${DEVFORGE_HTTPS_PROXY:-}
+        no_proxy: ${DEVFORGE_NO_PROXY:-}
+  portal:
+    build:
+      args:
+        HTTP_PROXY: ${DEVFORGE_HTTP_PROXY:-}
+        HTTPS_PROXY: ${DEVFORGE_HTTPS_PROXY:-}
+        NO_PROXY: ${DEVFORGE_NO_PROXY:-}
+        http_proxy: ${DEVFORGE_HTTP_PROXY:-}
+        https_proxy: ${DEVFORGE_HTTPS_PROXY:-}
+        no_proxy: ${DEVFORGE_NO_PROXY:-}

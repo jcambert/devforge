@@ -1,0 +1,34 @@
+[
+  {
+    "targets": [
+      "http://docs:80/"
+    ],
+    "labels": {
+      "service": "docs"
+    }
+  },
+  {
+    "targets": [
+      "http://kibana:5601/api/status"
+    ],
+    "labels": {
+      "service": "kibana"
+    }
+  },
+  {
+    "targets": [
+      "http://elasticsearch:9200/"
+    ],
+    "labels": {
+      "service": "elasticsearch"
+    }
+  },
+  {
+    "targets": [
+      "http://logstash:9600/"
+    ],
+    "labels": {
+      "service": "logstash"
+    }
+  }
+]

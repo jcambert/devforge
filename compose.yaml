@@ -1,0 +1,816 @@
+name: devforge
+services:
+  traefik:
+    restart: unless-stopped
+    networks:
+      edge:
+        aliases:
+        - pulp.${DOMAIN:-devforge.test}
+        - jenkins.${DOMAIN:-devforge.test}
+        - bitbucket.${DOMAIN:-devforge.test}
+        - forgejo.${DOMAIN:-devforge.test}
+        - sonarqube.${DOMAIN:-devforge.test}
+        - keycloak.${DOMAIN:-devforge.test}
+        - grafana.${DOMAIN:-devforge.test}
+        - kibana.${DOMAIN:-devforge.test}
+        - docs.${DOMAIN:-devforge.test}
+        - portal.${DOMAIN:-devforge.test}
+        - secrets.${DOMAIN:-devforge.test}
+        - arcane.${DOMAIN:-devforge.test}
+      observe: null
+    image: traefik:${TRAEFIK_VERSION:-v3.6.16}
+    command:
+    - --providers.docker=true
+    - --providers.docker.exposedbydefault=false
+    - --providers.docker.network=devforge-edge
+    - --entrypoints.web.address=:80
+    - --api.dashboard=true
+    - --metrics.prometheus=true
+    - --accesslog=true
+    - --entrypoints.admin.address=:8080
+    - --metrics.prometheus.entrypoint=admin
+    - --entrypoints.websecure.address=:443
+    - --providers.file.directory=/etc/traefik/dynamic
+    - --ping=true
+    - --ping.entrypoint=admin
+    ports:
+    - 127.0.0.1:${HTTP_PORT:-80}:80
+    - 127.0.0.1:${TRAEFIK_ADMIN_PORT:-8080}:8080
+    - 127.0.0.1:${HTTPS_PORT:-443}:443
+    volumes:
+    - /var/run/docker.sock:/var/run/docker.sock:ro
+    - ./traefik/dynamic:/etc/traefik/dynamic:ro
+    - ./certs/tls:/certs:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    labels:
+      traefik.enable: 'false'
+    healthcheck:
+      test:
+      - CMD
+      - wget
+      - -q
+      - -O
+      - /dev/null
+      - http://127.0.0.1:8080/ping
+      interval: 10s
+      timeout: 5s
+      retries: 6
+  pulp:
+    restart: unless-stopped
+    networks:
+    - core
+    - edge
+    image: devforge/pulp:0.2.0
+    environment:
+      PULP_SECRET_KEY: ${PULP_SECRET_KEY:?Run initialization}
+      PULP_CONTENT_ORIGIN: ${PUBLIC_SCHEME:-http}://pulp.${DOMAIN:-devforge.test}:${PUBLIC_PORT:-80}
+      HTTP_PROXY: ${DEVFORGE_HTTP_PROXY:-}
+      HTTPS_PROXY: ${DEVFORGE_HTTPS_PROXY:-}
+      NO_PROXY: ${DEVFORGE_NO_PROXY:-localhost,127.0.0.1,traefik,jenkins,bitbucket,pulp,sonarqube,keycloak,trivy,elasticsearch,logstash,loki,prometheus,grafana,kibana}
+      http_proxy: ${DEVFORGE_HTTP_PROXY:-}
+      https_proxy: ${DEVFORGE_HTTPS_PROXY:-}
+      no_proxy: ${DEVFORGE_NO_PROXY:-localhost,127.0.0.1,traefik,jenkins,bitbucket,pulp,sonarqube,keycloak,trivy,elasticsearch,logstash,loki,prometheus,grafana,kibana}
+      DEVFORGE_DOMAIN: ${DOMAIN:-devforge.test}
+    devices:
+    - /dev/fuse:/dev/fuse
+    volumes:
+    - ./pulp:/etc/pulp
+    - pulp-data:/var/lib/pulp
+    - pulp-db:/var/lib/pgsql
+    - pulp-containers:/var/lib/containers
+    - pulp-build:/var/lib/pulp/.local/share/containers
+    labels:
+      traefik.enable: 'true'
+      traefik.docker.network: devforge-edge
+      traefik.http.routers.pulp.rule: Host(`pulp.${DOMAIN:-devforge.test}`)
+      traefik.http.routers.pulp.entrypoints: ${PUBLIC_ENTRYPOINT:-web}
+      traefik.http.services.pulp.loadbalancer.server.port: '80'
+      traefik.http.routers.pulp.tls: ${PUBLIC_SECURE:-false}
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    build:
+      context: .
+      dockerfile: images/pulp.Dockerfile
+      args:
+        PULP_VERSION: ${PULP_VERSION:-stable}
+  jenkins:
+    restart: unless-stopped
+    networks:
+    - core
+    - edge
+    image: devforge/jenkins:0.2.2
+    volumes:
+    - jenkins:/var/jenkins_home
+    environment:
+      JAVA_OPTS: -Xmx2g
+      HTTP_PROXY: ${DEVFORGE_HTTP_PROXY:-}
+      HTTPS_PROXY: ${DEVFORGE_HTTPS_PROXY:-}
+      NO_PROXY: ${DEVFORGE_NO_PROXY:-localhost,127.0.0.1,traefik,jenkins,bitbucket,pulp,sonarqube,keycloak,trivy,elasticsearch,logstash,loki,prometheus,grafana,kibana}
+      http_proxy: ${DEVFORGE_HTTP_PROXY:-}
+      https_proxy: ${DEVFORGE_HTTPS_PROXY:-}
+      no_proxy: ${DEVFORGE_NO_PROXY:-localhost,127.0.0.1,traefik,jenkins,bitbucket,pulp,sonarqube,keycloak,trivy,elasticsearch,logstash,loki,prometheus,grafana,kibana}
+    labels:
+      traefik.enable: 'true'
+      traefik.docker.network: devforge-edge
+      traefik.http.routers.jenkins.rule: Host(`jenkins.${DOMAIN:-devforge.test}`)
+      traefik.http.routers.jenkins.entrypoints: ${PUBLIC_ENTRYPOINT:-web}
+      traefik.http.services.jenkins.loadbalancer.server.port: '8080'
+      traefik.http.routers.jenkins.tls: ${PUBLIC_SECURE:-false}
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    build:
+      context: .
+      dockerfile: images/jenkins.Dockerfile
+      args:
+        JENKINS_VERSION: ${JENKINS_VERSION:-lts-jdk21}
+        DEVFORGE_JENKINS_PLUGIN_JAVA_OPTS: ${DEVFORGE_JENKINS_PLUGIN_JAVA_OPTS:-}
+    healthcheck:
+      test:
+      - CMD
+      - curl
+      - --noproxy
+      - '*'
+      - -fsS
+      - http://127.0.0.1:8080/login
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+  jenkins-agent-python:
+    restart: on-failure:5
+    networks:
+    - core
+    - edge
+    build:
+      context: .
+      args:
+        TRIVY_VERSION: ${TRIVY_VERSION:-0.69.3}
+        AGENT_VERSION: ${AGENT_VERSION:-jdk21}
+      dockerfile: agent/Dockerfile
+    profiles:
+    - agent
+    init: true
+    environment:
+      JENKINS_URL: http://jenkins:8080
+      JENKINS_AGENT_NAME: python-agent
+      JENKINS_SECRET: ${JENKINS_AGENT_SECRET:-}
+      JENKINS_WEB_SOCKET: 'true'
+      JENKINS_AGENT_WORKDIR: /home/jenkins/agent
+      HTTP_PROXY: ${DEVFORGE_HTTP_PROXY:-}
+      HTTPS_PROXY: ${DEVFORGE_HTTPS_PROXY:-}
+      NO_PROXY: ${DEVFORGE_NO_PROXY:-localhost,127.0.0.1,traefik,jenkins,bitbucket,pulp,sonarqube,keycloak,trivy,elasticsearch,logstash,loki,prometheus,grafana,kibana}
+      http_proxy: ${DEVFORGE_HTTP_PROXY:-}
+      https_proxy: ${DEVFORGE_HTTPS_PROXY:-}
+      no_proxy: ${DEVFORGE_NO_PROXY:-localhost,127.0.0.1,traefik,jenkins,bitbucket,pulp,sonarqube,keycloak,trivy,elasticsearch,logstash,loki,prometheus,grafana,kibana}
+      TRIVY_SERVER: http://trivy:4954
+    volumes:
+    - agent:/home/jenkins/agent
+    depends_on:
+      jenkins:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+  bitbucket-db:
+    restart: unless-stopped
+    networks:
+    - bitbucket-db
+    image: postgres:${POSTGRES_VERSION:-17}
+    environment:
+      POSTGRES_DB: bitbucket
+      POSTGRES_USER: bitbucket
+      POSTGRES_PASSWORD: ${BITBUCKET_DB_PASSWORD:?Run initialization}
+    volumes:
+    - bitbucket-db:/var/lib/postgresql/data
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pg_isready -U bitbucket -d bitbucket
+      interval: 10s
+      timeout: 5s
+      retries: 15
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+  bitbucket:
+    restart: unless-stopped
+    networks:
+    - core
+    - bitbucket-db
+    - edge
+    image: devforge/bitbucket:0.2.0
+    depends_on:
+      bitbucket-db:
+        condition: service_healthy
+    environment:
+      JDBC_DRIVER: org.postgresql.Driver
+      JDBC_URL: jdbc:postgresql://bitbucket-db:5432/bitbucket
+      JDBC_USER: bitbucket
+      JDBC_PASSWORD: ${BITBUCKET_DB_PASSWORD:?Run initialization}
+      SERVER_PROXY_NAME: bitbucket.${DOMAIN:-devforge.test}
+      SERVER_PROXY_PORT: ${PUBLIC_PORT:-80}
+      SERVER_SCHEME: ${PUBLIC_SCHEME:-http}
+      SERVER_SECURE: ${PUBLIC_SECURE:-false}
+      JVM_MINIMUM_MEMORY: 1g
+      JVM_MAXIMUM_MEMORY: 2g
+      HTTP_PROXY: ${DEVFORGE_HTTP_PROXY:-}
+      HTTPS_PROXY: ${DEVFORGE_HTTPS_PROXY:-}
+      NO_PROXY: ${DEVFORGE_NO_PROXY:-localhost,127.0.0.1,traefik,jenkins,bitbucket,pulp,sonarqube,keycloak,trivy,elasticsearch,logstash,loki,prometheus,grafana,kibana}
+      http_proxy: ${DEVFORGE_HTTP_PROXY:-}
+      https_proxy: ${DEVFORGE_HTTPS_PROXY:-}
+      no_proxy: ${DEVFORGE_NO_PROXY:-localhost,127.0.0.1,traefik,jenkins,bitbucket,pulp,sonarqube,keycloak,trivy,elasticsearch,logstash,loki,prometheus,grafana,kibana}
+    ports:
+    - 127.0.0.1:7999:7999
+    volumes:
+    - bitbucket:/var/atlassian/application-data/bitbucket
+    labels:
+      traefik.enable: 'true'
+      traefik.docker.network: devforge-edge
+      traefik.http.routers.bitbucket.rule: Host(`bitbucket.${DOMAIN:-devforge.test}`)
+      traefik.http.routers.bitbucket.entrypoints: ${PUBLIC_ENTRYPOINT:-web}
+      traefik.http.services.bitbucket.loadbalancer.server.port: '7990'
+      traefik.http.routers.bitbucket.tls: ${PUBLIC_SECURE:-false}
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    build:
+      context: .
+      dockerfile: images/bitbucket.Dockerfile
+      args:
+        BITBUCKET_VERSION: ${BITBUCKET_VERSION:-9.4.0}
+  sonar-db:
+    restart: unless-stopped
+    networks:
+    - sonar-db
+    image: postgres:${POSTGRES_VERSION:-17}
+    environment:
+      POSTGRES_DB: sonar
+      POSTGRES_USER: sonar
+      POSTGRES_PASSWORD: ${SONAR_DB_PASSWORD:?Run initialization}
+    volumes:
+    - sonar-db:/var/lib/postgresql/data
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pg_isready -U sonar -d sonar
+      interval: 10s
+      timeout: 5s
+      retries: 15
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+  sonarqube:
+    restart: unless-stopped
+    networks:
+    - core
+    - sonar-db
+    - edge
+    image: devforge/sonarqube:0.2.0
+    depends_on:
+      sonar-db:
+        condition: service_healthy
+    environment:
+      SONAR_JDBC_URL: jdbc:postgresql://sonar-db:5432/sonar
+      SONAR_JDBC_USERNAME: sonar
+      SONAR_JDBC_PASSWORD: ${SONAR_DB_PASSWORD:?Run initialization}
+      HTTP_PROXY: ${DEVFORGE_HTTP_PROXY:-}
+      HTTPS_PROXY: ${DEVFORGE_HTTPS_PROXY:-}
+      NO_PROXY: ${DEVFORGE_NO_PROXY:-localhost,127.0.0.1,traefik,jenkins,bitbucket,pulp,sonarqube,keycloak,trivy,elasticsearch,logstash,loki,prometheus,grafana,kibana}
+      http_proxy: ${DEVFORGE_HTTP_PROXY:-}
+      https_proxy: ${DEVFORGE_HTTPS_PROXY:-}
+      no_proxy: ${DEVFORGE_NO_PROXY:-localhost,127.0.0.1,traefik,jenkins,bitbucket,pulp,sonarqube,keycloak,trivy,elasticsearch,logstash,loki,prometheus,grafana,kibana}
+    volumes:
+    - sonar-data:/opt/sonarqube/data
+    - sonar-extensions:/opt/sonarqube/extensions
+    - sonar-logs:/opt/sonarqube/logs
+    labels:
+      traefik.enable: 'true'
+      traefik.docker.network: devforge-edge
+      traefik.http.routers.sonarqube.rule: Host(`sonarqube.${DOMAIN:-devforge.test}`)
+      traefik.http.routers.sonarqube.entrypoints: ${PUBLIC_ENTRYPOINT:-web}
+      traefik.http.services.sonarqube.loadbalancer.server.port: '9000'
+      traefik.http.routers.sonarqube.tls: ${PUBLIC_SECURE:-false}
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    build:
+      context: .
+      dockerfile: images/sonarqube.Dockerfile
+      args:
+        SONAR_VERSION: ${SONAR_VERSION:-community}
+    ulimits:
+      nofile:
+        soft: 131072
+        hard: 131072
+      nproc: 8192
+  trivy:
+    restart: unless-stopped
+    networks:
+    - core
+    image: devforge/trivy:0.2.0
+    command:
+    - server
+    - --listen
+    - 0.0.0.0:4954
+    - --cache-dir
+    - /cache
+    volumes:
+    - trivy:/cache
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    environment:
+      HTTP_PROXY: ${DEVFORGE_HTTP_PROXY:-}
+      HTTPS_PROXY: ${DEVFORGE_HTTPS_PROXY:-}
+      NO_PROXY: ${DEVFORGE_NO_PROXY:-localhost,127.0.0.1,traefik,jenkins,bitbucket,pulp,sonarqube,keycloak,trivy,elasticsearch,logstash,loki,prometheus,grafana,kibana}
+      http_proxy: ${DEVFORGE_HTTP_PROXY:-}
+      https_proxy: ${DEVFORGE_HTTPS_PROXY:-}
+      no_proxy: ${DEVFORGE_NO_PROXY:-localhost,127.0.0.1,traefik,jenkins,bitbucket,pulp,sonarqube,keycloak,trivy,elasticsearch,logstash,loki,prometheus,grafana,kibana}
+    build:
+      context: .
+      dockerfile: images/trivy.Dockerfile
+      args:
+        TRIVY_VERSION: ${TRIVY_VERSION:-0.69.3}
+  keycloak-db:
+    restart: unless-stopped
+    networks:
+    - keycloak-db
+    image: postgres:${POSTGRES_VERSION:-17}
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?Run initialization}
+    volumes:
+    - keycloak-db:/var/lib/postgresql/data
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pg_isready -U keycloak -d keycloak
+      interval: 10s
+      timeout: 5s
+      retries: 15
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+  keycloak:
+    restart: unless-stopped
+    networks:
+    - core
+    - keycloak-db
+    - edge
+    image: quay.io/keycloak/keycloak:${KEYCLOAK_VERSION:-26.4.0}
+    command:
+    - start
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?Run initialization}
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Run initialization}
+      KC_HOSTNAME: ${PUBLIC_SCHEME:-http}://keycloak.${DOMAIN:-devforge.test}:${PUBLIC_PORT:-80}
+      KC_PROXY_HEADERS: xforwarded
+      HTTP_PROXY: ${DEVFORGE_HTTP_PROXY:-}
+      HTTPS_PROXY: ${DEVFORGE_HTTPS_PROXY:-}
+      NO_PROXY: ${DEVFORGE_NO_PROXY:-localhost,127.0.0.1,traefik,jenkins,bitbucket,pulp,sonarqube,keycloak,trivy,elasticsearch,logstash,loki,prometheus,grafana,kibana}
+      http_proxy: ${DEVFORGE_HTTP_PROXY:-}
+      https_proxy: ${DEVFORGE_HTTPS_PROXY:-}
+      no_proxy: ${DEVFORGE_NO_PROXY:-localhost,127.0.0.1,traefik,jenkins,bitbucket,pulp,sonarqube,keycloak,trivy,elasticsearch,logstash,loki,prometheus,grafana,kibana}
+      KC_HTTP_ENABLED: 'true'
+      KC_HEALTH_ENABLED: 'true'
+      KC_TRUSTSTORE_PATHS: /opt/keycloak/conf/truststores
+      KC_METRICS_ENABLED: 'true'
+    labels:
+      traefik.enable: 'true'
+      traefik.docker.network: devforge-edge
+      traefik.http.routers.keycloak.rule: Host(`keycloak.${DOMAIN:-devforge.test}`)
+      traefik.http.routers.keycloak.entrypoints: ${PUBLIC_ENTRYPOINT:-web}
+      traefik.http.services.keycloak.loadbalancer.server.port: '8080'
+      traefik.http.routers.keycloak.tls: ${PUBLIC_SECURE:-false}
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    volumes:
+    - ./certs/ca:/opt/keycloak/conf/truststores:ro
+  elasticsearch:
+    restart: unless-stopped
+    networks:
+    - observe
+    image: docker.elastic.co/elasticsearch/elasticsearch:${ELASTIC_VERSION:-8.19.0}
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: 'true'
+      ES_JAVA_OPTS: -Xms2g -Xmx2g
+      xpack.security.http.ssl.enabled: 'false'
+      xpack.security.transport.ssl.enabled: 'false'
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD:?Run initialization}
+    volumes:
+    - elastic:/usr/share/elasticsearch/data
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - curl -fsS -u "elastic:$$ELASTIC_PASSWORD" http://localhost:9200/_cluster/health?wait_for_status=yellow
+        >/dev/null
+      interval: 15s
+      timeout: 10s
+      retries: 30
+      start_period: 60s
+  kibana:
+    restart: unless-stopped
+    networks:
+    - observe
+    - edge
+    image: docker.elastic.co/kibana/kibana:${ELASTIC_VERSION:-8.19.0}
+    environment:
+      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+      SERVER_PUBLICBASEURL: ${PUBLIC_SCHEME:-http}://kibana.${DOMAIN:-devforge.test}:${PUBLIC_PORT:-80}
+      ELASTICSEARCH_USERNAME: kibana_system
+      ELASTICSEARCH_PASSWORD: ${KIBANA_SYSTEM_PASSWORD:?Run initialization}
+      XPACK_SECURITY_ENCRYPTIONKEY: ${KIBANA_ENCRYPTION_KEY:?Run initialization}
+      XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY: ${KIBANA_SAVED_OBJECTS_KEY:?Run initialization}
+      XPACK_REPORTING_ENCRYPTIONKEY: ${KIBANA_REPORTING_KEY:?Run initialization}
+    depends_on:
+      elastic-init:
+        condition: service_completed_successfully
+    labels:
+      traefik.enable: 'true'
+      traefik.docker.network: devforge-edge
+      traefik.http.routers.kibana.rule: Host(`kibana.${DOMAIN:-devforge.test}`)
+      traefik.http.routers.kibana.entrypoints: ${PUBLIC_ENTRYPOINT:-web}
+      traefik.http.services.kibana.loadbalancer.server.port: '5601'
+      traefik.http.routers.kibana.tls: ${PUBLIC_SECURE:-false}
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+  logstash:
+    restart: unless-stopped
+    networks:
+    - observe
+    image: docker.elastic.co/logstash/logstash:${ELASTIC_VERSION:-8.19.0}
+    environment:
+      LS_JAVA_OPTS: -Xms512m -Xmx512m
+      LOGSTASH_PASSWORD: ${LOGSTASH_PASSWORD:?Run initialization}
+    volumes:
+    - ./logstash/pipeline:/usr/share/logstash/pipeline:ro
+    - logstash:/usr/share/logstash/data
+    depends_on:
+      elastic-init:
+        condition: service_completed_successfully
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+  loki:
+    restart: unless-stopped
+    networks:
+    - observe
+    image: grafana/loki:${LOKI_VERSION:-3.5.0}
+    command:
+    - -config.file=/etc/loki/local-config.yaml
+    volumes:
+    - loki:/loki
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+  alloy:
+    restart: unless-stopped
+    networks:
+    - observe
+    image: grafana/alloy:${ALLOY_VERSION:-v1.9.2}
+    command:
+    - run
+    - --storage.path=/var/lib/alloy/data
+    - --server.http.listen-addr=0.0.0.0:12345
+    - /etc/alloy/config.alloy
+    volumes:
+    - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+    - /var/run/docker.sock:/var/run/docker.sock:ro
+    - alloy:/var/lib/alloy/data
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    depends_on:
+    - loki
+  cadvisor:
+    restart: unless-stopped
+    networks:
+    - observe
+    image: ghcr.io/google/cadvisor:${CADVISOR_VERSION:-0.55.0}
+    privileged: true
+    volumes:
+    - /:/rootfs:ro
+    - /var/run:/var/run:ro
+    - /sys:/sys:ro
+    - /var/lib/docker:/var/lib/docker:ro
+    - /dev/disk:/dev/disk:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    profiles:
+    - host-metrics
+  prometheus:
+    restart: unless-stopped
+    networks:
+    - observe
+    image: prom/prometheus:${PROMETHEUS_VERSION:-v3.5.0}
+    volumes:
+    - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    - prometheus:/prometheus
+    - ./monitoring/rules:/etc/prometheus/rules:ro
+    - ./monitoring/targets:/etc/prometheus/targets:ro
+    command:
+    - --config.file=/etc/prometheus/prometheus.yml
+    - --storage.tsdb.retention.time=15d
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+  grafana:
+    restart: unless-stopped
+    networks:
+    - observe
+    - edge
+    image: grafana/grafana:${GRAFANA_VERSION:-12.1.0}
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Run initialization}
+      GF_SERVER_ROOT_URL: ${PUBLIC_SCHEME:-http}://grafana.${DOMAIN:-devforge.test}:${PUBLIC_PORT:-80}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      GF_SECURITY_COOKIE_SECURE: ${PUBLIC_SECURE:-false}
+    volumes:
+    - grafana:/var/lib/grafana
+    - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    labels:
+      traefik.enable: 'true'
+      traefik.docker.network: devforge-edge
+      traefik.http.routers.grafana.rule: Host(`grafana.${DOMAIN:-devforge.test}`)
+      traefik.http.routers.grafana.entrypoints: ${PUBLIC_ENTRYPOINT:-web}
+      traefik.http.services.grafana.loadbalancer.server.port: '3000'
+      traefik.http.routers.grafana.tls: ${PUBLIC_SECURE:-false}
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+  docs:
+    profiles:
+    - docs
+    build:
+      context: .
+      dockerfile: documentation/Dockerfile
+      args:
+        NODE_VERSION: ${NODE_VERSION:-22-bookworm}
+        NGINX_VERSION: ${NGINX_VERSION:-1.28-alpine}
+    networks:
+    - edge
+    restart: unless-stopped
+    labels:
+      traefik.enable: 'true'
+      traefik.docker.network: devforge-edge
+      traefik.http.routers.docs.rule: Host(`docs.${DOMAIN:-devforge.test}`)
+      traefik.http.routers.docs.entrypoints: ${PUBLIC_ENTRYPOINT:-web}
+      traefik.http.services.docs.loadbalancer.server.port: '80'
+      traefik.http.routers.docs.tls: ${PUBLIC_SECURE:-false}
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    healthcheck:
+      test:
+      - CMD
+      - wget
+      - -q
+      - -O
+      - /dev/null
+      - http://127.0.0.1/
+      interval: 15s
+      timeout: 5s
+      retries: 5
+  elastic-init:
+    image: docker.elastic.co/elasticsearch/elasticsearch:${ELASTIC_VERSION:-8.19.0}
+    networks:
+    - observe
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    environment:
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD:?Run initialization}
+      KIBANA_SYSTEM_PASSWORD: ${KIBANA_SYSTEM_PASSWORD:?Run initialization}
+      LOGSTASH_PASSWORD: ${LOGSTASH_PASSWORD:?Run initialization}
+    entrypoint:
+    - /bin/bash
+    - /init.sh
+    volumes:
+    - ./elastic/init.sh:/init.sh:ro
+    restart: 'no'
+  portal:
+    image: devforge/portal:0.4.0
+    build:
+      context: .
+      dockerfile: portal/Dockerfile
+      args:
+        NODE_VERSION: ${NODE_VERSION:-22-bookworm}
+    restart: unless-stopped
+    networks:
+    - edge
+    environment:
+      DOMAIN: ${DOMAIN:-devforge.test}
+      PUBLIC_SCHEME: ${PUBLIC_SCHEME:-http}
+      PUBLIC_PORT: ${PUBLIC_PORT:-80}
+      TRAEFIK_ADMIN_PORT: ${TRAEFIK_ADMIN_PORT:-8080}
+    labels:
+      traefik.enable: 'true'
+      traefik.docker.network: devforge-edge
+      traefik.http.routers.portal.rule: Host(`portal.${DOMAIN:-devforge.test}`)
+      traefik.http.routers.portal.entrypoints: ${PUBLIC_ENTRYPOINT:-web}
+      traefik.http.routers.portal.tls: ${PUBLIC_SECURE:-false}
+      traefik.http.services.portal.loadbalancer.server.port: '3000'
+    healthcheck:
+      test:
+      - CMD
+      - node
+      - -e
+      - fetch('http://127.0.0.1:3000/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+  blackbox:
+    image: devforge/blackbox:0.4.0
+    build:
+      context: .
+      dockerfile: images/blackbox.Dockerfile
+      args:
+        BLACKBOX_IMAGE: ${BLACKBOX_IMAGE:-prom/blackbox-exporter:v0.27.0}
+    networks:
+    - observe
+    - edge
+    - core
+    restart: unless-stopped
+    volumes:
+    - ./monitoring/blackbox.yml:/etc/blackbox_exporter/config.yml:ro
+    command:
+    - --config.file=/etc/blackbox_exporter/config.yml
+    logging: &id001
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+  alertmanager:
+    image: prom/alertmanager:${ALERTMANAGER_VERSION:-v0.28.1}
+    networks:
+    - observe
+    restart: unless-stopped
+    volumes:
+    - ./monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    - alertmanager:/alertmanager
+    command:
+    - --config.file=/etc/alertmanager/alertmanager.yml
+    - --storage.path=/alertmanager
+    logging: *id001
+  node-exporter:
+    image: prom/node-exporter:${NODE_EXPORTER_VERSION:-v1.9.1}
+    networks:
+    - observe
+    restart: unless-stopped
+    profiles:
+    - host-metrics
+    pid: host
+    volumes:
+    - /:/host:ro,rslave
+    command:
+    - --path.rootfs=/host
+    logging: *id001
+  arcane:
+    image: devforge/arcane:0.4.0
+    build:
+      context: .
+      dockerfile: images/arcane.Dockerfile
+      args:
+        ARCANE_IMAGE: ${ARCANE_IMAGE:-ghcr.io/getarcaneapp/manager:v3.2.1}
+    restart: unless-stopped
+    networks:
+    - edge
+    cgroup: host
+    environment:
+      ARCANE_APP_URL: ${PUBLIC_SCHEME:-http}://arcane.${DOMAIN:-devforge.test}:${PUBLIC_PORT:-80}
+      ARCANE_ENCRYPTION_KEY: ${ARCANE_ENCRYPTION_KEY:?Run initialization}
+      ARCANE_PROJECTS_DIRECTORY: /opt/docker
+      PUID: '1000'
+      PGID: '1000'
+      HTTP_PROXY: ${DEVFORGE_HTTP_PROXY:-}
+      HTTPS_PROXY: ${DEVFORGE_HTTPS_PROXY:-}
+      NO_PROXY: ${DEVFORGE_NO_PROXY:-localhost,127.0.0.1,.devforge.test}
+      ARCANE_AUTO_HEAL_ENABLED: 'false'
+      ARCANE_AUTO_UPDATE: 'false'
+      ARCANE_AUTO_HEAL_MODE: include
+      ARCANE_AUTO_UPDATE_MODE: include
+      ARCANE_ANALYTICS_ENABLED: 'false'
+    volumes:
+    - /var/run/docker.sock:/var/run/docker.sock
+    - arcane-data:/app/data
+    - arcane-projects:/opt/docker
+    labels:
+      traefik.enable: 'true'
+      traefik.docker.network: devforge-edge
+      traefik.http.routers.arcane.rule: Host(`arcane.${DOMAIN:-devforge.test}`)
+      traefik.http.routers.arcane.entrypoints: ${PUBLIC_ENTRYPOINT:-web}
+      traefik.http.routers.arcane.tls: ${PUBLIC_SECURE:-false}
+      traefik.http.services.arcane.loadbalancer.server.port: '3552'
+    logging: *id001
+    healthcheck:
+      test:
+      - CMD
+      - ./arcane
+      - health
+      - --timeout
+      - 2s
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+networks:
+  edge:
+    name: devforge-edge
+  core: {}
+  bitbucket-db:
+    internal: true
+  sonar-db:
+    internal: true
+  keycloak-db:
+    internal: true
+  observe: {}
+volumes:
+  pulp-data: {}
+  pulp-db: {}
+  pulp-containers: {}
+  pulp-build: {}
+  jenkins: {}
+  agent: {}
+  bitbucket-db: {}
+  bitbucket: {}
+  sonar-db: {}
+  sonar-data: {}
+  sonar-extensions: {}
+  sonar-logs: {}
+  trivy: {}
+  keycloak-db: {}
+  elastic: {}
+  logstash: {}
+  loki: {}
+  alloy: {}
+  prometheus: {}
+  grafana: {}
+  alertmanager: {}
+  arcane-data: {}
+  arcane-projects: {}

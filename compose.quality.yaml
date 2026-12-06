@@ -1,0 +1,82 @@
+name: devforge
+services:
+  sonar-db:
+    restart: unless-stopped
+    networks:
+    - sonar-db
+    image: postgres:${POSTGRES_VERSION:-17}
+    environment:
+      POSTGRES_DB: sonar
+      POSTGRES_USER: sonar
+      POSTGRES_PASSWORD: ${SONAR_DB_PASSWORD:?Run initialization}
+    volumes:
+    - sonar-db:/var/lib/postgresql/data
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pg_isready -U sonar -d sonar
+      interval: 10s
+      timeout: 5s
+      retries: 15
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+  sonarqube:
+    restart: unless-stopped
+    networks:
+    - core
+    - sonar-db
+    - edge
+    image: devforge/sonarqube:0.2.0
+    depends_on:
+      sonar-db:
+        condition: service_healthy
+    environment:
+      SONAR_JDBC_URL: jdbc:postgresql://sonar-db:5432/sonar
+      SONAR_JDBC_USERNAME: sonar
+      SONAR_JDBC_PASSWORD: ${SONAR_DB_PASSWORD:?Run initialization}
+      HTTP_PROXY: ${DEVFORGE_HTTP_PROXY:-}
+      HTTPS_PROXY: ${DEVFORGE_HTTPS_PROXY:-}
+      NO_PROXY: ${DEVFORGE_NO_PROXY:-localhost,127.0.0.1,traefik,jenkins,bitbucket,pulp,sonarqube,keycloak,trivy,elasticsearch,logstash,loki,prometheus,grafana,kibana}
+      http_proxy: ${DEVFORGE_HTTP_PROXY:-}
+      https_proxy: ${DEVFORGE_HTTPS_PROXY:-}
+      no_proxy: ${DEVFORGE_NO_PROXY:-localhost,127.0.0.1,traefik,jenkins,bitbucket,pulp,sonarqube,keycloak,trivy,elasticsearch,logstash,loki,prometheus,grafana,kibana}
+    volumes:
+    - sonar-data:/opt/sonarqube/data
+    - sonar-extensions:/opt/sonarqube/extensions
+    - sonar-logs:/opt/sonarqube/logs
+    labels:
+      traefik.enable: 'true'
+      traefik.docker.network: devforge-edge
+      traefik.http.routers.sonarqube.rule: Host(`sonarqube.${DOMAIN:-devforge.test}`)
+      traefik.http.routers.sonarqube.entrypoints: ${PUBLIC_ENTRYPOINT:-web}
+      traefik.http.services.sonarqube.loadbalancer.server.port: '9000'
+      traefik.http.routers.sonarqube.tls: ${PUBLIC_SECURE:-false}
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    build:
+      context: .
+      dockerfile: images/sonarqube.Dockerfile
+      args:
+        SONAR_VERSION: ${SONAR_VERSION:-community}
+    ulimits:
+      nofile:
+        soft: 131072
+        hard: 131072
+      nproc: 8192
+networks:
+  edge:
+    name: devforge-edge
+  core: {}
+  sonar-db:
+    internal: true
+volumes:
+  sonar-db: {}
+  sonar-data: {}
+  sonar-extensions: {}
+  sonar-logs: {}

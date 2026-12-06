@@ -1,0 +1,26 @@
+[
+  {
+    "targets": [
+      "exporter-bitbucket-db:9187"
+    ],
+    "labels": {
+      "service": "bitbucket-db"
+    }
+  },
+  {
+    "targets": [
+      "exporter-sonar-db:9187"
+    ],
+    "labels": {
+      "service": "sonar-db"
+    }
+  },
+  {
+    "targets": [
+      "exporter-keycloak-db:9187"
+    ],
+    "labels": {
+      "service": "keycloak-db"
+    }
+  }
+]

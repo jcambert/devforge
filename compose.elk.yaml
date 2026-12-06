@@ -1,0 +1,102 @@
+name: devforge
+services:
+  elasticsearch:
+    restart: unless-stopped
+    networks:
+    - observe
+    image: docker.elastic.co/elasticsearch/elasticsearch:${ELASTIC_VERSION:-8.19.0}
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: 'true'
+      ES_JAVA_OPTS: -Xms2g -Xmx2g
+      xpack.security.http.ssl.enabled: 'false'
+      xpack.security.transport.ssl.enabled: 'false'
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD:?Run initialization}
+    volumes:
+    - elastic:/usr/share/elasticsearch/data
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - curl -fsS -u "elastic:$$ELASTIC_PASSWORD" http://localhost:9200/_cluster/health?wait_for_status=yellow
+        >/dev/null
+      interval: 15s
+      timeout: 10s
+      retries: 30
+      start_period: 60s
+  elastic-init:
+    image: docker.elastic.co/elasticsearch/elasticsearch:${ELASTIC_VERSION:-8.19.0}
+    networks:
+    - observe
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    environment:
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD:?Run initialization}
+      KIBANA_SYSTEM_PASSWORD: ${KIBANA_SYSTEM_PASSWORD:?Run initialization}
+      LOGSTASH_PASSWORD: ${LOGSTASH_PASSWORD:?Run initialization}
+    entrypoint:
+    - /bin/bash
+    - /init.sh
+    volumes:
+    - ./elastic/init.sh:/init.sh:ro
+    restart: 'no'
+  kibana:
+    restart: unless-stopped
+    networks:
+    - observe
+    - edge
+    image: docker.elastic.co/kibana/kibana:${ELASTIC_VERSION:-8.19.0}
+    environment:
+      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+      SERVER_PUBLICBASEURL: ${PUBLIC_SCHEME:-http}://kibana.${DOMAIN:-devforge.test}:${PUBLIC_PORT:-80}
+      ELASTICSEARCH_USERNAME: kibana_system
+      ELASTICSEARCH_PASSWORD: ${KIBANA_SYSTEM_PASSWORD:?Run initialization}
+      XPACK_SECURITY_ENCRYPTIONKEY: ${KIBANA_ENCRYPTION_KEY:?Run initialization}
+      XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY: ${KIBANA_SAVED_OBJECTS_KEY:?Run initialization}
+      XPACK_REPORTING_ENCRYPTIONKEY: ${KIBANA_REPORTING_KEY:?Run initialization}
+    depends_on:
+      elastic-init:
+        condition: service_completed_successfully
+    labels:
+      traefik.enable: 'true'
+      traefik.docker.network: devforge-edge
+      traefik.http.routers.kibana.rule: Host(`kibana.${DOMAIN:-devforge.test}`)
+      traefik.http.routers.kibana.entrypoints: ${PUBLIC_ENTRYPOINT:-web}
+      traefik.http.services.kibana.loadbalancer.server.port: '5601'
+      traefik.http.routers.kibana.tls: ${PUBLIC_SECURE:-false}
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+  logstash:
+    restart: unless-stopped
+    networks:
+    - observe
+    image: docker.elastic.co/logstash/logstash:${ELASTIC_VERSION:-8.19.0}
+    environment:
+      LS_JAVA_OPTS: -Xms512m -Xmx512m
+      LOGSTASH_PASSWORD: ${LOGSTASH_PASSWORD:?Run initialization}
+    volumes:
+    - ./logstash/pipeline:/usr/share/logstash/pipeline:ro
+    - logstash:/usr/share/logstash/data
+    depends_on:
+      elastic-init:
+        condition: service_completed_successfully
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+networks:
+  edge:
+    name: devforge-edge
+  observe: {}
+volumes:
+  elastic: {}
+  logstash: {}

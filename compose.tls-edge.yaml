@@ -1,0 +1,20 @@
+services:
+  traefik:
+    environment:
+      DEVFORGE_TLS_MODE: 'true'
+    command:
+    - --providers.docker=true
+    - --providers.docker.exposedbydefault=false
+    - --providers.docker.network=devforge-edge
+    - --entrypoints.web.address=:80
+    - --api.dashboard=true
+    - --metrics.prometheus=true
+    - --accesslog=true
+    - --entrypoints.admin.address=:8080
+    - --metrics.prometheus.entrypoint=admin
+    - --entrypoints.websecure.address=:443
+    - --providers.file.directory=/etc/traefik/dynamic
+    - --ping=true
+    - --ping.entrypoint=admin
+    - --entrypoints.web.http.redirections.entrypoint.to=websecure
+    - --entrypoints.web.http.redirections.entrypoint.scheme=https

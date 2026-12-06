@@ -1,0 +1,18 @@
+[
+  {
+    "targets": [
+      "node-exporter:9100"
+    ],
+    "labels": {
+      "service": "node"
+    }
+  },
+  {
+    "targets": [
+      "cadvisor:8080"
+    ],
+    "labels": {
+      "service": "cadvisor"
+    }
+  }
+]

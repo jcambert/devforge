@@ -1,0 +1,55 @@
+modules:
+  http_ok:
+    prober: http
+    timeout: 5s
+    http:
+      preferred_ip_protocol: ip4
+      follow_redirects: false
+  http_reachable:
+    prober: http
+    timeout: 5s
+    http:
+      preferred_ip_protocol: ip4
+      follow_redirects: false
+      valid_status_codes:
+      - 200
+      - 204
+      - 301
+      - 302
+      - 303
+      - 307
+      - 308
+      - 401
+      - 403
+  https_verified:
+    prober: http
+    timeout: 5s
+    http:
+      preferred_ip_protocol: ip4
+      follow_redirects: false
+      valid_status_codes:
+      - 200
+      - 204
+      - 301
+      - 302
+      - 303
+      - 307
+      - 308
+      - 401
+      - 403
+      fail_if_not_ssl: true
+      tls_config:
+        ca_file: /etc/ssl/certs/devforge-ca-bundle.crt
+  sonar_ready:
+    prober: http
+    timeout: 5s
+    http:
+      preferred_ip_protocol: ip4
+      follow_redirects: false
+      fail_if_body_not_matches_regexp:
+      - '"status"\s*:\s*"UP"'
+  tcp_connect:
+    prober: tcp
+    timeout: 5s
+    tcp:
+      preferred_ip_protocol: ip4

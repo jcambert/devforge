@@ -1,0 +1,10 @@
+[
+  {
+    "targets": [
+      "http://sonarqube:9000/api/system/status"
+    ],
+    "labels": {
+      "service": "sonarqube"
+    }
+  }
+]

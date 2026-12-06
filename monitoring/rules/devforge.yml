@@ -1,0 +1,56 @@
+groups:
+- name: devforge
+  rules:
+  - alert: ServiceProbeFailed
+    expr: probe_success == 0
+    for: 2m
+    labels:
+      severity: critical
+    annotations:
+      summary: 'Sonde en échec : {{ $labels.service }}'
+  - alert: ExporterUnavailable
+    expr: up == 0
+    for: 3m
+    labels:
+      severity: warning
+    annotations:
+      summary: 'Collecte impossible : {{ $labels.job }} / {{ $labels.instance }}'
+  - alert: TLSExpiring
+    expr: (probe_ssl_earliest_cert_expiry - time()) / 86400 < 30 and probe_ssl_earliest_cert_expiry
+      > 0
+    for: 5m
+    labels:
+      severity: warning
+    annotations:
+      summary: 'Certificat à renouveler : {{ $labels.instance }}'
+  - alert: TLSCritical
+    expr: (probe_ssl_earliest_cert_expiry - time()) / 86400 < 7 and probe_ssl_earliest_cert_expiry
+      > 0
+    for: 5m
+    labels:
+      severity: critical
+    annotations:
+      summary: 'Certificat critique : {{ $labels.instance }}'
+  - alert: PostgresUnavailable
+    expr: pg_up == 0
+    for: 2m
+    labels:
+      severity: critical
+    annotations:
+      summary: Connexion PostgreSQL indisponible
+  - alert: HostMemoryHigh
+    expr: 100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)
+      > 90
+    for: 5m
+    labels:
+      severity: warning
+    annotations:
+      summary: Mémoire Linux élevée
+  - alert: HostDiskLow
+    expr: 100 * (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs"}
+      / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs"}) > 90
+    for: 5m
+    labels:
+      severity: warning
+    annotations:
+      summary: Disque Linux presque plein

@@ -1,0 +1,90 @@
+[
+  {
+    "targets": [
+      "http://traefik:8080/ping"
+    ],
+    "labels": {
+      "service": "traefik"
+    }
+  },
+  {
+    "targets": [
+      "http://bitbucket:7990/status"
+    ],
+    "labels": {
+      "service": "bitbucket"
+    }
+  },
+  {
+    "targets": [
+      "http://jenkins:8080/login"
+    ],
+    "labels": {
+      "service": "jenkins"
+    }
+  },
+  {
+    "targets": [
+      "http://pulp:80/pulp/api/v3/status/"
+    ],
+    "labels": {
+      "service": "pulp"
+    }
+  },
+  {
+    "targets": [
+      "http://keycloak:9000/health/ready"
+    ],
+    "labels": {
+      "service": "keycloak"
+    }
+  },
+  {
+    "targets": [
+      "http://grafana:3000/api/health"
+    ],
+    "labels": {
+      "service": "grafana"
+    }
+  },
+  {
+    "targets": [
+      "http://loki:3100/ready"
+    ],
+    "labels": {
+      "service": "loki"
+    }
+  },
+  {
+    "targets": [
+      "http://prometheus:9090/-/ready"
+    ],
+    "labels": {
+      "service": "prometheus"
+    }
+  },
+  {
+    "targets": [
+      "http://portal:3000/health"
+    ],
+    "labels": {
+      "service": "portal"
+    }
+  },
+  {
+    "targets": [
+      "http://alloy:12345/-/ready"
+    ],
+    "labels": {
+      "service": "alloy"
+    }
+  },
+  {
+    "targets": [
+      "http://arcane:3552/api/health"
+    ],
+    "labels": {
+      "service": "arcane"
+    }
+  }
+]

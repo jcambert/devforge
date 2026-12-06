@@ -1,0 +1,59 @@
+services:
+  traefik:
+    volumes:
+    - type: bind
+      source: ./certs/monitoring.htpasswd
+      target: /run/devforge/monitoring.htpasswd
+      read_only: true
+      bind:
+        create_host_path: false
+  portal:
+    environment:
+      MONITORING_UI_ENABLED: 'true'
+  prometheus:
+    networks:
+    - observe
+    - edge
+    labels:
+      traefik.enable: 'true'
+      traefik.docker.network: devforge-edge
+      traefik.http.routers.prometheus.rule: Host(`prometheus.${DOMAIN:-devforge.test}`)
+      traefik.http.routers.prometheus.entrypoints: websecure
+      traefik.http.routers.prometheus.tls: 'true'
+      traefik.http.routers.prometheus.middlewares: prometheus-auth@docker
+      traefik.http.middlewares.prometheus-auth.basicauth.usersfile: /run/devforge/monitoring.htpasswd
+      traefik.http.middlewares.prometheus-auth.basicauth.removeheader: 'true'
+      traefik.http.services.prometheus.loadbalancer.server.port: '9090'
+  alloy:
+    networks:
+    - observe
+    - edge
+    labels:
+      traefik.enable: 'true'
+      traefik.docker.network: devforge-edge
+      traefik.http.routers.alloy.rule: Host(`alloy.${DOMAIN:-devforge.test}`)
+      traefik.http.routers.alloy.entrypoints: websecure
+      traefik.http.routers.alloy.tls: 'true'
+      traefik.http.routers.alloy.middlewares: alloy-auth@docker
+      traefik.http.middlewares.alloy-auth.basicauth.usersfile: /run/devforge/monitoring.htpasswd
+      traefik.http.middlewares.alloy-auth.basicauth.removeheader: 'true'
+      traefik.http.services.alloy.loadbalancer.server.port: '12345'
+    command:
+    - run
+    - --server.http.listen-addr=0.0.0.0:12345
+    - --storage.path=/var/lib/alloy/data
+    - /etc/alloy/config.alloy
+  cadvisor:
+    networks:
+    - observe
+    - edge
+    labels:
+      traefik.enable: 'true'
+      traefik.docker.network: devforge-edge
+      traefik.http.routers.cadvisor.rule: Host(`cadvisor.${DOMAIN:-devforge.test}`)
+      traefik.http.routers.cadvisor.entrypoints: websecure
+      traefik.http.routers.cadvisor.tls: 'true'
+      traefik.http.routers.cadvisor.middlewares: cadvisor-auth@docker
+      traefik.http.middlewares.cadvisor-auth.basicauth.usersfile: /run/devforge/monitoring.htpasswd
+      traefik.http.middlewares.cadvisor-auth.basicauth.removeheader: 'true'
+      traefik.http.services.cadvisor.loadbalancer.server.port: '8080'

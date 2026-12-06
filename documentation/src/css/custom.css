@@ -1,0 +1,1 @@
+:root { --ifm-color-primary: #235b77; --ifm-color-primary-dark: #1e506a; --ifm-color-primary-light: #2b6b89; --ifm-font-family-base: system-ui, sans-serif; --ifm-code-font-size: 90%; } [data-theme='dark'] { --ifm-color-primary: #77c6d6; } .markdown img {border-radius: 12px;}

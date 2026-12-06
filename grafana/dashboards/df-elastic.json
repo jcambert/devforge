@@ -1,0 +1,37 @@
+{
+  "title": "DevForge - ELK",
+  "uid": "df-elastic",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "tags": [
+    "DevForge"
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "title": "Accessibilité HTTP (pas la santé cluster)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "probe_success{service=~\"elasticsearch|logstash|kibana\"}",
+          "refId": "A"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+name: devforge
+services:
+  trivy:
+    restart: unless-stopped
+    networks:
+    - core
+    image: devforge/trivy:0.2.0
+    command:
+    - server
+    - --listen
+    - 0.0.0.0:4954
+    - --cache-dir
+    - /cache
+    volumes:
+    - trivy:/cache
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    environment:
+      HTTP_PROXY: ${DEVFORGE_HTTP_PROXY:-}
+      HTTPS_PROXY: ${DEVFORGE_HTTPS_PROXY:-}
+      NO_PROXY: ${DEVFORGE_NO_PROXY:-localhost,127.0.0.1,traefik,jenkins,bitbucket,pulp,sonarqube,keycloak,trivy,elasticsearch,logstash,loki,prometheus,grafana,kibana}
+      http_proxy: ${DEVFORGE_HTTP_PROXY:-}
+      https_proxy: ${DEVFORGE_HTTPS_PROXY:-}
+      no_proxy: ${DEVFORGE_NO_PROXY:-localhost,127.0.0.1,traefik,jenkins,bitbucket,pulp,sonarqube,keycloak,trivy,elasticsearch,logstash,loki,prometheus,grafana,kibana}
+    build:
+      context: .
+      dockerfile: images/trivy.Dockerfile
+      args:
+        TRIVY_VERSION: ${TRIVY_VERSION:-0.69.3}
+networks:
+  core: {}
+volumes:
+  trivy: {}

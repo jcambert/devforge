@@ -1,0 +1,179 @@
+name: DevForge qualification
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  static-and-docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: node --test portal/test.mjs
+      - run: pip install -r requirements-test.txt
+      - run: python -m unittest discover -s tests -v
+      - run: python scripts/devforge.py init
+      - run: docker compose config -q
+      - run: docker compose -f compose.yaml -f compose.corporate.yaml -f compose.tls.yaml config -q
+      - run: python scripts/devforge.py config --modules edge,core,ci,quality,security,identity,monitoring,elk
+      - run: docker compose -f compose.docs.yaml build docs
+      - run: docker compose -f compose.docs.yaml up -d --wait docs
+      - run: python scripts/devforge.py smoke --modules docs
+      - if: always()
+        run: docker compose -f compose.docs.yaml logs --tail=100
+      - if: always()
+        run: docker compose -f compose.docs.yaml down
+  powershell-cli:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PowerShell test tools
+        shell: pwsh
+        run: |
+          Set-PSRepository PSGallery -InstallationPolicy Trusted
+          Install-Module Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force
+          Install-Module PSScriptAnalyzer -RequiredVersion 1.24.0 -Scope CurrentUser -Force
+      - name: Parse every PowerShell script
+        shell: pwsh
+        run: ./scripts/Test-PowerShellSyntax.ps1
+      - name: Analyze PowerShell errors
+        shell: pwsh
+        run: Invoke-ScriptAnalyzer -Path . -Recurse -Severity Error -EnableExit
+      - name: Run PowerShell regression tests
+        shell: pwsh
+        run: Invoke-Pester -Path ./tests/Qualification.Tests.ps1 -CI
+      - if: runner.os == 'Linux'
+        shell: pwsh
+        run: |
+          ./devforge.ps1 init
+          ./devforge.ps1 config -Modules all
+          ./devforge.ps1 config -Modules docs
+          ./devforge.ps1 up -Modules docs
+          ./devforge.ps1 smoke -Modules docs
+      - if: always() && runner.os == 'Linux'
+        shell: pwsh
+        run: docker compose -f compose.docs.yaml down
+  jenkins-and-edge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/devforge.py init
+      - run: docker compose -f compose.edge.yaml -f compose.ci.yaml config -q
+      - run: docker compose -f compose.edge.yaml -f compose.ci.yaml up -d --wait --wait-timeout 90 --no-deps traefik
+      - run: docker compose -f compose.edge.yaml -f compose.ci.yaml build jenkins portal
+      - run: docker compose -f compose.edge.yaml -f compose.ci.yaml up -d --wait --wait-timeout 300 jenkins portal
+      - run: |
+          curl --fail http://127.0.0.1:8080/ping
+          curl --fail -H 'Host: portal.devforge.test' http://127.0.0.1/health
+          curl --fail -H 'Host: jenkins.devforge.test' http://127.0.0.1/login -o /dev/null
+          docker compose -f compose.edge.yaml -f compose.ci.yaml exec -T jenkins cat /opt/devforge/jenkins/plugins.resolved.txt
+          docker compose -f compose.edge.yaml -f compose.ci.yaml exec -T jenkins sh -ec 'while IFS= read -r name; do test -f "/var/jenkins_home/plugins/$name.jpi" || test -f "/var/jenkins_home/plugins/$name.hpi"; done < /opt/devforge/jenkins/plugins.txt'
+      - if: always()
+        run: docker compose -f compose.edge.yaml -f compose.ci.yaml ps -a
+      - if: always()
+        run: docker compose -f compose.edge.yaml -f compose.ci.yaml down
+  openbao-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose -f compose.secrets.yaml config -q
+      - run: docker compose -f compose.secrets.yaml up -d
+      - name: Initialise ephemeral vault and test KV CAS
+        shell: bash
+        run: |
+          set -euo pipefail
+          df=(docker compose -f compose.secrets.yaml)
+          for i in $(seq 1 30); do
+            if curl -s http://127.0.0.1:8200/v1/sys/init | jq -e 'has("initialized")' >/dev/null; then break; fi
+            sleep 2
+          done
+          # Ephemeral CI only: one share, no persisted or printed token.
+          init=$(curl -fsS -X PUT -H 'Content-Type: application/json' -d '{"secret_shares":1,"secret_threshold":1}' http://127.0.0.1:8200/v1/sys/init)
+          key=$(jq -r '.keys_base64[0]' <<< "$init")
+          token=$(jq -r '.root_token' <<< "$init")
+          echo "::add-mask::$key"
+          echo "::add-mask::$token"
+          jq -nc --arg key "$key" '{key:$key}' | curl -fsS -X PUT -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:8200/v1/sys/unseal >/dev/null
+          curl -fsS -H "X-Vault-Token: $token" -H 'Content-Type: application/json' -d '{"type":"kv","options":{"version":"2"}}' http://127.0.0.1:8200/v1/sys/mounts/devforge >/dev/null
+          curl -fsS -H "X-Vault-Token: $token" -H 'Content-Type: application/json' -d '{"options":{"cas":0},"data":{"value":"synthetic"}}' http://127.0.0.1:8200/v1/devforge/data/infrastructure/test >/dev/null
+          curl -fsS -H "X-Vault-Token: $token" http://127.0.0.1:8200/v1/devforge/data/infrastructure/test | jq -e '.data.data.value=="synthetic"' >/dev/null
+      - if: always()
+        run: docker compose -f compose.secrets.yaml down -v
+  monitoring-and-arcane:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: python scripts/devforge.py init
+      - run: docker compose -f compose.edge.yaml -f compose.monitoring.yaml -f compose.arcane.yaml config -q
+      - run: docker compose -f compose.edge.yaml -f compose.monitoring.yaml -f compose.arcane.yaml up -d --wait --wait-timeout 180 traefik blackbox alertmanager prometheus arcane
+      - run: docker compose -f compose.edge.yaml -f compose.monitoring.yaml -f compose.arcane.yaml exec -T prometheus promtool check config /etc/prometheus/prometheus.yml
+      - run: docker compose -f compose.edge.yaml -f compose.monitoring.yaml -f compose.arcane.yaml exec -T alertmanager amtool check-config /etc/alertmanager/alertmanager.yml
+      - run: |
+          curl --fail -H 'Host: arcane.devforge.test' http://127.0.0.1/api/health
+      - if: always()
+        run: docker compose -f compose.edge.yaml -f compose.monitoring.yaml -f compose.arcane.yaml down
+
+  forgejo-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: ./devforge.ps1 init
+      - name: Start isolated Git service
+        run: docker compose -f compose.edge.yaml -f compose.forgejo.yaml up -d forgejo
+      - name: Verify the installation page
+        run: |
+          for i in $(seq 1 60); do
+            if docker compose -f compose.edge.yaml -f compose.forgejo.yaml exec -T forgejo wget -q -O /dev/null http://127.0.0.1:3000/; then exit 0; fi
+            sleep 5
+          done
+          exit 1
+      - if: always()
+        run: docker compose -f compose.edge.yaml -f compose.forgejo.yaml logs --tail=100 forgejo forgejo-db
+      - if: always()
+        run: docker compose -f compose.edge.yaml -f compose.forgejo.yaml down -v
+  qualification-result:
+    if: always()
+    needs: [static-and-docs, powershell-cli, jenkins-and-edge, openbao-smoke, monitoring-and-arcane, forgejo-smoke]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every qualification job
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -e 'all(.[]; .result == "success")' > /dev/null  candidate-artifact:
+    needs: [qualification-result]
+    if: needs.qualification-result.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package the qualified commit
+        run: |
+          git archive --format=zip --prefix=DevForge/ -o DevForge-candidate.zip "$GITHUB_SHA"
+          sha256sum DevForge-candidate.zip > DevForge-candidate.zip.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DevForge-candidate
+          path: |
+            DevForge-candidate.zip
+            DevForge-candidate.zip.sha256
+          if-no-files-found: error

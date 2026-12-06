@@ -1,0 +1,78 @@
+services:
+  traefik:
+    environment:
+      DEVFORGE_TLS_MODE: 'true'
+    command:
+    - --providers.docker=true
+    - --providers.docker.exposedbydefault=false
+    - --providers.docker.network=devforge-edge
+    - --entrypoints.web.address=:80
+    - --api.dashboard=true
+    - --metrics.prometheus=true
+    - --accesslog=true
+    - --entrypoints.admin.address=:8080
+    - --metrics.prometheus.entrypoint=admin
+    - --entrypoints.websecure.address=:443
+    - --providers.file.directory=/etc/traefik/dynamic
+    - --ping=true
+    - --ping.entrypoint=admin
+    - --entrypoints.web.http.redirections.entrypoint.to=websecure
+    - --entrypoints.web.http.redirections.entrypoint.scheme=https
+  pulp:
+    labels:
+      traefik.http.routers.pulp.tls: 'true'
+      traefik.http.routers.pulp.entrypoints: websecure
+    environment:
+      PULP_CONTENT_ORIGIN: https://pulp.${DOMAIN:-devforge.test}:443
+  jenkins:
+    labels:
+      traefik.http.routers.jenkins.tls: 'true'
+      traefik.http.routers.jenkins.entrypoints: websecure
+  bitbucket:
+    labels:
+      traefik.http.routers.bitbucket.tls: 'true'
+      traefik.http.routers.bitbucket.entrypoints: websecure
+    environment:
+      SERVER_PROXY_PORT: '443'
+      SERVER_SCHEME: https
+      SERVER_SECURE: 'true'
+  sonarqube:
+    labels:
+      traefik.http.routers.sonarqube.tls: 'true'
+      traefik.http.routers.sonarqube.entrypoints: websecure
+  keycloak:
+    labels:
+      traefik.http.routers.keycloak.tls: 'true'
+      traefik.http.routers.keycloak.entrypoints: websecure
+    environment:
+      KC_HOSTNAME: https://keycloak.${DOMAIN:-devforge.test}:443
+  grafana:
+    labels:
+      traefik.http.routers.grafana.tls: 'true'
+      traefik.http.routers.grafana.entrypoints: websecure
+    environment:
+      GF_SERVER_ROOT_URL: https://grafana.${DOMAIN:-devforge.test}:443
+      GF_SECURITY_COOKIE_SECURE: 'true'
+  kibana:
+    labels:
+      traefik.http.routers.kibana.tls: 'true'
+      traefik.http.routers.kibana.entrypoints: websecure
+    environment:
+      SERVER_PUBLICBASEURL: https://kibana.${DOMAIN:-devforge.test}:443
+  docs:
+    labels:
+      traefik.http.routers.docs.tls: 'true'
+      traefik.http.routers.docs.entrypoints: websecure
+  portal:
+    labels:
+      traefik.http.routers.portal.tls: 'true'
+      traefik.http.routers.portal.entrypoints: websecure
+    environment:
+      PUBLIC_SCHEME: https
+      PUBLIC_PORT: '443'
+  arcane:
+    labels:
+      traefik.http.routers.arcane.tls: 'true'
+      traefik.http.routers.arcane.entrypoints: websecure
+    environment:
+      ARCANE_APP_URL: https://arcane.${DOMAIN:-devforge.test}:443

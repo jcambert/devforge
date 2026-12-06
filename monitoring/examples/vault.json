@@ -1,0 +1,10 @@
+[
+  {
+    "targets": [
+      "http://openbao:8200/v1/sys/health"
+    ],
+    "labels": {
+      "service": "openbao"
+    }
+  }
+]

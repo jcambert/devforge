@@ -1,0 +1,40 @@
+pipeline {
+  agent { label 'python' }
+  stages {
+    stage('OpenBao - project scope') {
+      steps {
+        withCredentials([
+          string(credentialsId: 'bao-example-role-id', variable: 'BAO_ROLE_ID'),
+          string(credentialsId: 'bao-example-secret-id', variable: 'BAO_SECRET_ID')
+        ]) {
+          sh '''
+            set +x
+            python - <<'PY'
+import json, os, ssl, urllib.request
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs): return None
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect(), urllib.request.HTTPSHandler(context=ssl.create_default_context()))
+base = 'https://secrets.devforge.test/v1/'
+def request(path, data=None, token=None):
+    headers = {'Content-Type':'application/json'}
+    if token: headers['X-Vault-Token'] = token
+    req = urllib.request.Request(base + path, data=json.dumps(data).encode() if data is not None else None, headers=headers)
+    with opener.open(req, timeout=15) as response:
+        return json.load(response) if response.status != 204 else None
+role = os.environ.pop('BAO_ROLE_ID')
+secret = os.environ.pop('BAO_SECRET_ID')
+token = request('auth/approle/login', {'role_id':role,'secret_id':secret})['auth']['client_token']
+try:
+    value = request('devforge/data/projects/example/development/demo', token=token)['data']['data']['value']
+    if not value: raise RuntimeError('Project secret absent')
+    # Consume value in this process only. No logs, files, shell arguments or artifacts.
+    print('Project secret accessible (value not displayed)')
+finally:
+    request('auth/token/revoke-self', {}, token)
+PY
+          '''
+        }
+      }
+    }
+  }
+}

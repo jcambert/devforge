@@ -1,0 +1,92 @@
+name: devforge
+services:
+  jenkins:
+    restart: unless-stopped
+    networks:
+    - core
+    - edge
+    image: devforge/jenkins:0.2.2
+    volumes:
+    - jenkins:/var/jenkins_home
+    environment:
+      JAVA_OPTS: -Xmx2g
+      HTTP_PROXY: ${DEVFORGE_HTTP_PROXY:-}
+      HTTPS_PROXY: ${DEVFORGE_HTTPS_PROXY:-}
+      NO_PROXY: ${DEVFORGE_NO_PROXY:-localhost,127.0.0.1,traefik,jenkins,bitbucket,pulp,sonarqube,keycloak,trivy,elasticsearch,logstash,loki,prometheus,grafana,kibana}
+      http_proxy: ${DEVFORGE_HTTP_PROXY:-}
+      https_proxy: ${DEVFORGE_HTTPS_PROXY:-}
+      no_proxy: ${DEVFORGE_NO_PROXY:-localhost,127.0.0.1,traefik,jenkins,bitbucket,pulp,sonarqube,keycloak,trivy,elasticsearch,logstash,loki,prometheus,grafana,kibana}
+    labels:
+      traefik.enable: 'true'
+      traefik.docker.network: devforge-edge
+      traefik.http.routers.jenkins.rule: Host(`jenkins.${DOMAIN:-devforge.test}`)
+      traefik.http.routers.jenkins.entrypoints: ${PUBLIC_ENTRYPOINT:-web}
+      traefik.http.services.jenkins.loadbalancer.server.port: '8080'
+      traefik.http.routers.jenkins.tls: ${PUBLIC_SECURE:-false}
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    build:
+      context: .
+      dockerfile: images/jenkins.Dockerfile
+      args:
+        JENKINS_VERSION: ${JENKINS_VERSION:-lts-jdk21}
+        DEVFORGE_JENKINS_PLUGIN_JAVA_OPTS: ${DEVFORGE_JENKINS_PLUGIN_JAVA_OPTS:-}
+    healthcheck:
+      test:
+      - CMD
+      - curl
+      - --noproxy
+      - '*'
+      - -fsS
+      - http://127.0.0.1:8080/login
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+  jenkins-agent-python:
+    restart: on-failure:5
+    networks:
+    - core
+    - edge
+    build:
+      context: .
+      args:
+        TRIVY_VERSION: ${TRIVY_VERSION:-0.69.3}
+        AGENT_VERSION: ${AGENT_VERSION:-jdk21}
+      dockerfile: agent/Dockerfile
+    profiles:
+    - agent
+    init: true
+    environment:
+      JENKINS_URL: http://jenkins:8080
+      JENKINS_AGENT_NAME: python-agent
+      JENKINS_SECRET: ${JENKINS_AGENT_SECRET:-}
+      JENKINS_WEB_SOCKET: 'true'
+      JENKINS_AGENT_WORKDIR: /home/jenkins/agent
+      HTTP_PROXY: ${DEVFORGE_HTTP_PROXY:-}
+      HTTPS_PROXY: ${DEVFORGE_HTTPS_PROXY:-}
+      NO_PROXY: ${DEVFORGE_NO_PROXY:-localhost,127.0.0.1,traefik,jenkins,bitbucket,pulp,sonarqube,keycloak,trivy,elasticsearch,logstash,loki,prometheus,grafana,kibana}
+      http_proxy: ${DEVFORGE_HTTP_PROXY:-}
+      https_proxy: ${DEVFORGE_HTTPS_PROXY:-}
+      no_proxy: ${DEVFORGE_NO_PROXY:-localhost,127.0.0.1,traefik,jenkins,bitbucket,pulp,sonarqube,keycloak,trivy,elasticsearch,logstash,loki,prometheus,grafana,kibana}
+      TRIVY_SERVER: http://trivy:4954
+    volumes:
+    - agent:/home/jenkins/agent
+    depends_on:
+      jenkins:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+networks:
+  edge:
+    name: devforge-edge
+  core: {}
+volumes:
+  jenkins: {}
+  agent: {}

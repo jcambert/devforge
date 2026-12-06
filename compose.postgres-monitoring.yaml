@@ -1,0 +1,50 @@
+name: devforge
+services:
+  exporter-bitbucket-db:
+    image: prometheuscommunity/postgres-exporter:${POSTGRES_EXPORTER_VERSION:-v0.17.1}
+    restart: unless-stopped
+    networks:
+    - bitbucket-db
+    - observe
+    environment:
+      DATA_SOURCE_URI: bitbucket-db:5432/bitbucket?sslmode=disable
+      DATA_SOURCE_USER: devforge_monitor
+      DATA_SOURCE_PASS: ${BITBUCKET_MONITOR_PASSWORD:?Configure dedicated monitoring
+        account}
+    logging: &id001
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+  exporter-sonar-db:
+    image: prometheuscommunity/postgres-exporter:${POSTGRES_EXPORTER_VERSION:-v0.17.1}
+    restart: unless-stopped
+    networks:
+    - sonar-db
+    - observe
+    environment:
+      DATA_SOURCE_URI: sonar-db:5432/sonar?sslmode=disable
+      DATA_SOURCE_USER: devforge_monitor
+      DATA_SOURCE_PASS: ${SONAR_MONITOR_PASSWORD:?Configure dedicated monitoring account}
+    logging: *id001
+  exporter-keycloak-db:
+    image: prometheuscommunity/postgres-exporter:${POSTGRES_EXPORTER_VERSION:-v0.17.1}
+    restart: unless-stopped
+    networks:
+    - keycloak-db
+    - observe
+    environment:
+      DATA_SOURCE_URI: keycloak-db:5432/keycloak?sslmode=disable
+      DATA_SOURCE_USER: devforge_monitor
+      DATA_SOURCE_PASS: ${KEYCLOAK_MONITOR_PASSWORD:?Configure dedicated monitoring
+        account}
+    logging: *id001
+networks:
+  observe: {}
+  bitbucket-db:
+    internal: true
+  sonar-db:
+    internal: true
+  keycloak-db:
+    internal: true
+volumes: {}

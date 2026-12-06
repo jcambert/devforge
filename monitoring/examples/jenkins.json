@@ -1,0 +1,10 @@
+[
+  {
+    "targets": [
+      "jenkins:8080"
+    ],
+    "labels": {
+      "service": "jenkins"
+    }
+  }
+]

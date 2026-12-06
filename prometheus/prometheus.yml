@@ -1,0 +1,158 @@
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+alerting:
+  alertmanagers:
+  - static_configs:
+    - targets:
+      - alertmanager:9093
+rule_files:
+- /etc/prometheus/rules/*.yml
+scrape_configs:
+- job_name: prometheus
+  static_configs:
+  - targets:
+    - localhost:9090
+- job_name: traefik
+  static_configs:
+  - targets:
+    - traefik:8080
+- job_name: loki
+  static_configs:
+  - targets:
+    - loki:3100
+- job_name: blackbox
+  static_configs:
+  - targets:
+    - blackbox:9115
+- job_name: alertmanager
+  static_configs:
+  - targets:
+    - alertmanager:9093
+- job_name: alloy
+  static_configs:
+  - targets:
+    - alloy:12345
+- job_name: grafana
+  static_configs:
+  - targets:
+    - grafana:3000
+- job_name: availability
+  metrics_path: /probe
+  params:
+    module:
+    - http_ok
+  file_sd_configs:
+  - files:
+    - /etc/prometheus/targets/http.json
+  relabel_configs:
+  - source_labels:
+    - __address__
+    target_label: __param_target
+  - source_labels:
+    - __param_target
+    target_label: instance
+  - target_label: __address__
+    replacement: blackbox:9115
+- job_name: reachability
+  metrics_path: /probe
+  params:
+    module:
+    - http_reachable
+  file_sd_configs:
+  - files:
+    - /etc/prometheus/targets/reachable.json
+  relabel_configs:
+  - source_labels:
+    - __address__
+    target_label: __param_target
+  - source_labels:
+    - __param_target
+    target_label: instance
+  - target_label: __address__
+    replacement: blackbox:9115
+- job_name: sonar
+  metrics_path: /probe
+  params:
+    module:
+    - sonar_ready
+  file_sd_configs:
+  - files:
+    - /etc/prometheus/targets/sonar.json
+  relabel_configs:
+  - source_labels:
+    - __address__
+    target_label: __param_target
+  - source_labels:
+    - __param_target
+    target_label: instance
+  - target_label: __address__
+    replacement: blackbox:9115
+- job_name: tls
+  metrics_path: /probe
+  params:
+    module:
+    - https_verified
+  file_sd_configs:
+  - files:
+    - /etc/prometheus/targets/tls.json
+  relabel_configs:
+  - source_labels:
+    - __address__
+    target_label: __param_target
+  - source_labels:
+    - __param_target
+    target_label: instance
+  - target_label: __address__
+    replacement: blackbox:9115
+- job_name: vault
+  metrics_path: /probe
+  params:
+    module:
+    - http_ok
+  file_sd_configs:
+  - files:
+    - /etc/prometheus/targets/vault.json
+  relabel_configs:
+  - source_labels:
+    - __address__
+    target_label: __param_target
+  - source_labels:
+    - __param_target
+    target_label: instance
+  - target_label: __address__
+    replacement: blackbox:9115
+- job_name: tcp
+  metrics_path: /probe
+  params:
+    module:
+    - tcp_connect
+  file_sd_configs:
+  - files:
+    - /etc/prometheus/targets/tcp.json
+  relabel_configs:
+  - source_labels:
+    - __address__
+    target_label: __param_target
+  - source_labels:
+    - __param_target
+    target_label: instance
+  - target_label: __address__
+    replacement: blackbox:9115
+- job_name: postgres
+  file_sd_configs:
+  - files:
+    - /etc/prometheus/targets/postgres.json
+- job_name: host
+  file_sd_configs:
+  - files:
+    - /etc/prometheus/targets/host.json
+- job_name: jenkins
+  file_sd_configs:
+  - files:
+    - /etc/prometheus/targets/jenkins.json
+  metrics_path: /prometheus/
+- job_name: keycloak
+  static_configs:
+  - targets:
+    - keycloak:9000

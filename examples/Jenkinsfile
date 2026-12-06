@@ -1,0 +1,22 @@
+pipeline {
+  agent { label 'python' }
+  environment {
+    UV_CACHE_DIR = "${WORKSPACE}/.uv-cache"
+  }
+  stages {
+    stage('Dependencies') {
+      steps { sh 'uv --version && uv sync --locked --group dev' }
+    }
+    stage('Quality and tests') {
+      steps { sh 'uv run --locked ruff check . && uv run --locked pytest --junitxml=pytest.xml --cov --cov-report=xml' }
+      post { always { junit 'pytest.xml' } }
+    }
+    stage('Security') {
+      steps { sh 'trivy fs --scanners vuln,secret,misconfig --include-dev-deps --severity HIGH,CRITICAL --exit-code 1 --skip-dirs .venv --skip-dirs .uv-cache .' }
+    }
+    stage('Package') {
+      steps { sh 'uv build' ; archiveArtifacts artifacts: 'dist/*', fingerprint: true }
+    }
+  }
+  post { always { deleteDir() } }
+}

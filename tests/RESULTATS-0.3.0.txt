@@ -1,0 +1,61 @@
+test_actual_inventory_and_lock (test_jenkins_inventory.PluginInventoryTests.test_actual_inventory_and_lock) ... ok
+test_api_cas_payload (test_secrets.SecretsTests.test_api_cas_payload) ... ok
+test_clean_preserves_other_config (test_secrets.SecretsTests.test_clean_preserves_other_config) ... ok
+test_clean_refuses_unverified (test_secrets.SecretsTests.test_clean_refuses_unverified) ... ok
+test_conflict_prevents_writes (test_secrets.SecretsTests.test_conflict_prevents_writes) ... ok
+test_dotenv_rejects_complex_and_duplicate (test_secrets.SecretsTests.test_dotenv_rejects_complex_and_duplicate) ... ok
+test_http_guard (test_secrets.SecretsTests.test_http_guard) ... ok
+test_migrate_idempotent (test_secrets.SecretsTests.test_migrate_idempotent) ... ok
+test_missing_agent (test_secrets.SecretsTests.test_missing_agent) ... ok
+test_all_includes_docs_but_agent_opt_in (test_static.StaticTests.test_all_includes_docs_but_agent_opt_in) ... ok
+test_certificates_before_network (test_static.StaticTests.test_certificates_before_network) ... ok
+test_cli_port_collision (test_static.StaticTests.test_cli_port_collision) ... ok
+test_cli_tls_and_docs_selection (test_static.StaticTests.test_cli_tls_and_docs_selection) ... ok
+test_dependency_graph (test_static.StaticTests.test_dependency_graph) ... ok
+test_docs_independent (test_static.StaticTests.test_docs_independent) ... ok
+test_elastic_auth (test_static.StaticTests.test_elastic_auth) ... ok
+test_init_preserves (test_static.StaticTests.test_init_preserves) ... ok
+test_jenkins_plugins_and_agent_guard (test_static.StaticTests.test_jenkins_plugins_and_agent_guard) ... ok
+test_mermaid (test_static.StaticTests.test_mermaid) ... ok
+test_modules_equivalent (test_static.StaticTests.test_modules_equivalent) ... ok
+test_monitoring_ui_is_opt_in_and_authenticated (test_static.StaticTests.test_monitoring_ui_is_opt_in_and_authenticated) ... ok
+test_no_secret_files (test_static.StaticTests.test_no_secret_files) ... ok
+test_tls_overlay (test_static.StaticTests.test_tls_overlay) ... ok
+test_traefik_dashboard_and_portal (test_static.StaticTests.test_traefik_dashboard_and_portal) ... ok
+test_yaml (test_static.StaticTests.test_yaml) ... ok
+
+----------------------------------------------------------------------
+Ran 25 tests in 2.262s
+
+OK
+.env : 42 variables ajoutées, valeurs existantes conservées.
+.env déjà initialisé; aucune modification.
+
+TAP version 13
+# Subtest: portal serves local assets and fixed service inventory
+ok 1 - portal serves local assets and fixed service inventory
+  ---
+  duration_ms: 2632.563065
+  type: 'test'
+  ...
+# Subtest: optional monitoring links are present only when requested
+ok 2 - optional monitoring links are present only when requested
+  ---
+  duration_ms: 2587.324664
+  type: 'test'
+  ...
+# Subtest: OpenBao portal entry is opt-in
+ok 3 - OpenBao portal entry is opt-in
+  ---
+  duration_ms: 2571.436796
+  type: 'test'
+  ...
+1..3
+# tests 3
+# suites 0
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 7852.865929

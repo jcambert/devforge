@@ -1,0 +1,58 @@
+name: devforge
+services:
+  portal:
+    environment:
+      FORGEJO_UI_ENABLED: 'true'
+  forgejo-db:
+    image: postgres:${POSTGRES_VERSION:-17}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: forgejo
+      POSTGRES_USER: forgejo
+      POSTGRES_PASSWORD: ${FORGEJO_DB_PASSWORD:?Run devforge.ps1 init}
+    volumes:
+      - forgejo-db:/var/lib/postgresql/data
+    networks: [forgejo-db]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U forgejo -d forgejo']
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+  forgejo:
+    image: ${FORGEJO_IMAGE:-codeberg.org/forgejo/forgejo:15.0.12}
+    restart: unless-stopped
+    depends_on:
+      forgejo-db:
+        condition: service_healthy
+    environment:
+      USER_UID: '1000'
+      USER_GID: '1000'
+      FORGEJO__database__DB_TYPE: postgres
+      FORGEJO__database__HOST: forgejo-db:5432
+      FORGEJO__database__NAME: forgejo
+      FORGEJO__database__USER: forgejo
+      FORGEJO__database__PASSWD: ${FORGEJO_DB_PASSWORD:?Run devforge.ps1 init}
+      FORGEJO__server__DOMAIN: forgejo.${DOMAIN:-devforge.test}
+      FORGEJO__server__ROOT_URL: ${PUBLIC_SCHEME:-http}://forgejo.${DOMAIN:-devforge.test}:${PUBLIC_PORT:-80}/
+      FORGEJO__server__DISABLE_SSH: 'true'
+      FORGEJO__service__ENABLE_REVERSE_PROXY_AUTHENTICATION: 'false'
+      FORGEJO__security__REVERSE_PROXY_TRUSTED_PROXIES: '127.0.0.0/8,::1/128'
+    volumes:
+      - forgejo-data:/data
+    networks: [edge, forgejo-db]
+    labels:
+      traefik.enable: 'true'
+      traefik.docker.network: devforge-edge
+      traefik.http.routers.forgejo.rule: Host(`forgejo.${DOMAIN:-devforge.test}`)
+      traefik.http.routers.forgejo.entrypoints: ${PUBLIC_ENTRYPOINT:-web}
+      traefik.http.routers.forgejo.tls: ${PUBLIC_SECURE:-false}
+      traefik.http.services.forgejo.loadbalancer.server.port: '3000'
+networks:
+  edge:
+    name: devforge-edge
+  forgejo-db:
+    internal: true
+volumes:
+  forgejo-data: {}
+  forgejo-db: {}

@@ -1,0 +1,10 @@
+[
+  {
+    "targets": [
+      "trivy:4954"
+    ],
+    "labels": {
+      "service": "trivy"
+    }
+  }
+]

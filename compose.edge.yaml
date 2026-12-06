@@ -1,0 +1,102 @@
+name: devforge
+services:
+  traefik:
+    restart: unless-stopped
+    networks:
+      edge:
+        aliases:
+        - pulp.${DOMAIN:-devforge.test}
+        - jenkins.${DOMAIN:-devforge.test}
+        - bitbucket.${DOMAIN:-devforge.test}
+        - forgejo.${DOMAIN:-devforge.test}
+        - sonarqube.${DOMAIN:-devforge.test}
+        - keycloak.${DOMAIN:-devforge.test}
+        - grafana.${DOMAIN:-devforge.test}
+        - kibana.${DOMAIN:-devforge.test}
+        - docs.${DOMAIN:-devforge.test}
+        - portal.${DOMAIN:-devforge.test}
+        - secrets.${DOMAIN:-devforge.test}
+        - arcane.${DOMAIN:-devforge.test}
+      observe: null
+    image: traefik:${TRAEFIK_VERSION:-v3.6.16}
+    command:
+    - --providers.docker=true
+    - --providers.docker.exposedbydefault=false
+    - --providers.docker.network=devforge-edge
+    - --entrypoints.web.address=:80
+    - --api.dashboard=true
+    - --metrics.prometheus=true
+    - --accesslog=true
+    - --entrypoints.admin.address=:8080
+    - --metrics.prometheus.entrypoint=admin
+    - --entrypoints.websecure.address=:443
+    - --providers.file.directory=/etc/traefik/dynamic
+    - --ping=true
+    - --ping.entrypoint=admin
+    ports:
+    - 127.0.0.1:${HTTP_PORT:-80}:80
+    - 127.0.0.1:${TRAEFIK_ADMIN_PORT:-8080}:8080
+    - 127.0.0.1:${HTTPS_PORT:-443}:443
+    volumes:
+    - /var/run/docker.sock:/var/run/docker.sock:ro
+    - ./traefik/dynamic:/etc/traefik/dynamic:ro
+    - ./certs/tls:/certs:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    labels:
+      traefik.enable: 'false'
+    healthcheck:
+      test:
+      - CMD
+      - wget
+      - -q
+      - -O
+      - /dev/null
+      - http://127.0.0.1:8080/ping
+      interval: 10s
+      timeout: 5s
+      retries: 6
+  portal:
+    image: devforge/portal:0.4.0
+    build:
+      context: .
+      dockerfile: portal/Dockerfile
+      args:
+        NODE_VERSION: ${NODE_VERSION:-22-bookworm}
+    restart: unless-stopped
+    networks:
+    - edge
+    environment:
+      DOMAIN: ${DOMAIN:-devforge.test}
+      PUBLIC_SCHEME: ${PUBLIC_SCHEME:-http}
+      PUBLIC_PORT: ${PUBLIC_PORT:-80}
+      TRAEFIK_ADMIN_PORT: ${TRAEFIK_ADMIN_PORT:-8080}
+    labels:
+      traefik.enable: 'true'
+      traefik.docker.network: devforge-edge
+      traefik.http.routers.portal.rule: Host(`portal.${DOMAIN:-devforge.test}`)
+      traefik.http.routers.portal.entrypoints: ${PUBLIC_ENTRYPOINT:-web}
+      traefik.http.routers.portal.tls: ${PUBLIC_SECURE:-false}
+      traefik.http.services.portal.loadbalancer.server.port: '3000'
+    healthcheck:
+      test:
+      - CMD
+      - node
+      - -e
+      - fetch('http://127.0.0.1:3000/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+networks:
+  edge:
+    name: devforge-edge
+  observe: {}
+volumes: {}
